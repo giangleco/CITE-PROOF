@@ -121,6 +121,7 @@ Tệp: `docker-compose.prod.yml`, `docker/caddy/Caddyfile`, `.env.production.exa
 | OpenAI | `https://api.openai.com/v1` | Cần khóa |
 | Gemini | `https://generativelanguage.googleapis.com/v1beta/openai/` | Cần khóa Gemini |
 | OpenRouter | `https://openrouter.ai/api/v1` | Cần khóa; model dạng `hãng/model` |
+| FPT AI Factory | `https://mkp-api.fptcloud.com/v1` | Cần khóa FPT Marketplace; với `DeepSeek-V4-Flash` đặt `CITEPROOF_OPENAI_STRUCTURED_OUTPUT=none`; chính sách: `https://fptcloud.com/privacy-policy` |
 | Ollama | `http://host.docker.internal:11434/v1` (trong Docker) | Không cần khóa; giá `[0,0]`; worker có `extra_hosts: host.docker.internal:host-gateway` ở `docker-compose.yml` (file prod không có: tự thêm nếu dùng Ollama trên máy chủ) |
 
 Bắt buộc với `openai_compatible` (sai thì app/worker không khởi động): `CITEPROOF_LLM_MODELS` là JSON đặt model cho **cả 8 tác vụ** (`reference.parse`, `claim.extract`, `claim.translate`, `claim.decompose`, `verdict.judge`, `verdict.judge_closed_book`, `agent.reference_resolver`, `agent.evidence_investigator`), map này thay hẳn mặc định (không trộn); khởi động từ chối khi thiếu khóa tác vụ hoặc thiếu giá của một model; `CITEPROOF_LLM_PRICES` là JSON `{"model":[đầu_vào,đầu_ra]}` (USD/1M token) cho mọi model đã dùng, model cục bộ `[0,0]`. Ví dụ đầy đủ cho OpenAI và Ollama ở `README.md` mục "Bật LLM". Tùy chọn: `CITEPROOF_OPENAI_TIMEOUT_SECONDS`, `CITEPROOF_OPENAI_MAX_RETRIES`, `CITEPROOF_OPENAI_STRUCTURED_OUTPUT` (`json_schema`/`json_object`/`none`), `CITEPROOF_OPENAI_SEND_REASONING_EFFORT`.

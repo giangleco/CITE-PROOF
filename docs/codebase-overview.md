@@ -133,14 +133,14 @@ Qua đối chiếu trực tiếp mã nguồn với đặc tả thiết kế, có
    - Bổ sung bắt `httpx.TransportError` → `RetryableError` (không lộ dữ liệu) trong [openai_compatible.py](file:///home/hoang/CITE-PROOF/src/citeproof/llm/providers/openai_compatible.py#L251-L269), đồng bộ hành vi với `AnthropicProvider`, kèm test `test_raw_httpx_transport_error_is_retryable_without_leaking`.
    - Truyền cờ `provider_changed` vào `overview_page` ([report.py](file:///home/hoang/CITE-PROOF/src/citeproof/web/routes/report.py#L92-L104)) và hiển thị thông báo `labels.LLM_PROVIDER_CHANGED` ngay tại [report_overview.html](file:///home/hoang/CITE-PROOF/src/citeproof/web/templates/pages/report_overview.html#L20-L21), kèm assertion trong [test_report_provider_changed.py](file:///home/hoang/CITE-PROOF/tests/web/test_report_provider_changed.py).
 
-3. **[Chưa kiểm chứng thực tế — cần cấu hình LLM] Luồng gọi LLM thật (Live LLM Check, `A-6`):**
-   - Trong `docs/live-check.md`, mục `(b)` (`pytest -m live`) và `(d)` (chạy một bài PDF thật đầu-cuối qua giao diện để đo chi phí/độ trễ thực tế) vẫn ở trạng thái *"chưa chạy: chưa cấu hình LLM"*.
-   - Rủi ro thực tế khi cắm provider tương thích OpenAI lần đầu: mặc định `LLM_MAX_TOKENS` cho `verdict.*` và `agent.*` trong `core/defaults.py` đang đặt là **`16000`**, cần rà khớp với giới hạn token đầu ra của model thực tế, đồng thời hiệu chỉnh `RUN_MAX_COST_USD = 5.0` và mức đặt chỗ `judge_reserve` bằng số đo token thật.
+3. **[Đã kiểm chứng thực tế — 29/11/2026] Luồng gọi LLM thật & Bài PDF đầu-cuối (`A-6` / `docs/live-check.md`):**
+   - Đã chạy đạt `CITEPROOF_LIVE_LLM=1 .venv/bin/pytest -m live -v` (2/2 PASSED) trên cả **Google Gemini (`gemini-3.8-flash`, 222 s)** lẫn **FPT AI Factory (`DeepSeek-V4-Flash`, `CITEPROOF_OPENAI_STRUCTURED_OUTPUT=none`, 5,63 s)**.
+   - Đã chạy đầu-cuối bài PDF thật `automl_cita_2025.pdf` (12 trang, 32 ref, 41 claim) qua Docker Compose trên FPT `DeepSeek-V4-Flash`: cả biến thể `V0` (`COMPLETED`, 47 gọi LLM, chi phí `\$0,032`) và `V2` RAG toàn văn (`COMPLETED`, 0 cảnh báo, 11 gọi `verdict.judge`, **9/9 bằng chứng trích dẫn khớp nguyên văn, 0 bị hạ mức `QUOTE_NOT_VERBATIM`**, chi phí S8 `\$0,0086`, tổng ước tính toàn bài lạnh `~\$0,0293`).
 
-4. **[Hạng mục ngoài mã / Chờ quyết định sản phẩm & Nghiên cứu]:**
-   - **Chặn Pilot:** Câu hỏi mở **Q-03** (chốt tên chính thức `CITEPROOF_LLM_PROVIDER_NAME` và URL chính sách dữ liệu `CITEPROOF_LLM_PROVIDER_POLICY_URL` hiển thị trên màn hình `/consent`) và **T-606** (triển khai máy chủ + tên miền thật với `docker-compose.prod.yml`, diễn tập `restore.sh`).
+4. **[Hạng mục ngoài mã / Chờ hạ tầng triển khai & Nghiên cứu]:**
+   - **Chặn Pilot (`T-606`):** Triển khai máy chủ thật (VPS / AWS EC2) + tên miền với `docker-compose.prod.yml`, điền `.env.production` (ứng viên Q-03 đã kiểm chứng live: `FPT AI Factory` / `https://fptcloud.com/privacy-policy`), diễn tập `scripts/restore.sh`, rồi mời người dùng thử (`T-306`, `T-607`).
    - **Nợ kỹ thuật nhỏ còn lại (P2):** Xử lý biên khối `tool_result` mồ côi trong `to_chat_messages`, loại bỏ `--password` khỏi `argv` ở `scripts/ui_snapshots.py`, quét placeholder ở các biến Compose thuần (`POSTGRES_PASSWORD`, `CITEPROOF_DOMAIN`), và 62 mục nợ nhỏ ở `completion-audit.md` §5.
-   - **Chặn Thực nghiệm bài báo:** Công tác nghiên cứu nền M0 (`T-001`..`T-010`), xây dựng & gán nhãn bộ dữ liệu thật D1–D5 (`T-E01`..`T-E07`), chạy ma trận thực nghiệm V0–V4 × X1/X2 (`T-701`..`T-705`), và dọn dẹp các nhánh Git cũ (`feat/core-pipeline`, `origin/feat/multi-provider-completion`). Backend lưu trữ S3 (`T-202`) đang được chủ động hoãn sau Pilot.
+   - **Chặn Thực nghiệm bài báo:** Công tác nghiên cứu nền M0 (`T-001`..`T-010`), xây dựng & gán nhãn bộ dữ liệu thật D1–D5 (`T-E01`..`T-E07`), chạy ma trận thực nghiệm V0–V4 × X1/X2 (`T-701`..`T-705`), và dọn dẹp các nhánh Git cũ (`feat/core-pipeline`, `origin/feat/multi-provider-completion`). Backend lưu trữ S3 (`T-202`) đang được chủ động hoãn sau Pilot (hoặc làm khi thực hành AWS).
 
 ---
 
@@ -193,15 +193,11 @@ Dưới đây là bản đồ các tệp trọng yếu nhất quyết định t�
 ### Ưu tiên 1: ~~Vá lỗ hổng thiếu `provider` trong `agent_step_cache_key` (Kèm Unit & Contract Test)~~ — **ĐÃ HOÀN TẤT (29/11/2026)**
 - Đã thêm tham số bắt buộc `provider: str` vào `agent_step_cache_key` ([cache.py](file:///home/hoang/CITE-PROOF/src/citeproof/llm/cache.py#L89-L109)), truyền `self._provider.name` trong [agent_runner.py](file:///home/hoang/CITE-PROOF/src/citeproof/llm/agent_runner.py#L364-L376) và xác nhận xanh toàn bộ 1.865 test (bao gồm `test_agent_step_key_tracks_messages_and_provider` và `test_cache_key_isolates_providers`).
 
-### Ưu tiên 2: Cấu hình một Provider thật và chạy trọn vẹn quy trình Kiểm chứng Live (`docs/live-check.md`)
-- **Vấn đề:** Toàn bộ 1.865 bài kiểm thử hiện tại chạy trên provider kịch bản giả (`ScriptedProvider` / `MockTransport`); hệ thống chưa từng thực hiện một cuộc gọi mạng thật nào tới API LLM thực tế (`A-6`).
-- **Hành động cụ thể:**
-  1. Thiết lập `.env` với một nhà cung cấp thực tế (OpenAI / Gemini qua `openai_compatible`, Anthropic, hoặc Ollama cục bộ cho bước smoke-test luồng chạy) kèm đủ 8 khóa `CITEPROOF_LLM_MODELS`, `CITEPROOF_LLM_PRICES` và rà soát `CITEPROOF_LLM_MAX_TOKENS` tương thích với giới hạn đầu ra của model đã chọn.
-  2. Thực thi `CITEPROOF_LIVE_LLM=1 uv run pytest -m live -q` để xác thực cả luồng structured output (`LLMClient`) lẫn vòng lặp gọi công cụ (`AgentRunner`) trên mạng thật.
-  3. Chạy thử tối thiểu 1 bài khóa luận/bài báo PDF thật (song ngữ Việt–Anh) qua giao diện Docker Compose đầu-cuối (S1→S9), kiểm tra trang "Chi tiết kỹ thuật" của admin để ghi nhận số liệu thực tế về độ trễ, tỷ lệ khớp quote nguyên văn, mức giữ chỗ `judge_reserve` so với `CITEPROOF_RUN_MAX_COST_USD` và điền kết quả vào bảng cuối file `docs/live-check.md` (làm cơ sở thực nghiệm cho `T-008` / `T-703`).
+### Ưu tiên 2: ~~Cấu hình một Provider thật và chạy trọn vẹn quy trình Kiểm chứng Live (`docs/live-check.md`)~~ — **ĐÃ HOÀN TẤT (29/11/2026)**
+- Đã kiểm chứng thành công 2/2 live tests trên **Google Gemini (`gemini-3.8-flash`)** và **FPT AI Factory (`DeepSeek-V4-Flash`, `structured_output=none`, `5,63 s`)**, đồng thời hoàn tất chạy thực tế bài PDF `automl_cita_2025.pdf` qua UI (`V0` & `V2`, `COMPLETED`, 9/9 quote nguyên văn khớp, tổng chi phí toàn bài `V2` lạnh chỉ `~\$0,0293`) và ghi đầy đủ vào [live-check.md](file:///home/hoang/CITE-PROOF/docs/live-check.md).
 
-### Ưu tiên 3: Khép kín các hạng mục Vận hành trước giờ G của Pilot (Q-03, Dọn Git & `T-606`)
+### Ưu tiên 3: Khép kín triển khai Pilot (`T-606`) & các hạng mục mở rộng
 - **Phần mã đã hoàn tất (29/11/2026):** Đã thêm banner `provider_changed` trên trang tổng quan báo cáo (`report_overview.html` + `report.py`) và bổ sung bắt `httpx.TransportError` thành `RetryableError` trong `OpenAICompatibleProvider._mapped` (đều có test xác nhận xanh).
-- **Hành động còn lại (cần quyết định / hạ tầng của chủ dự án):**
-  1. **Chốt thông tin pháp lý màn hình đồng ý (`Q-03`):** Đặt tường minh `CITEPROOF_LLM_PROVIDER_NAME` và `CITEPROOF_LLM_PROVIDER_POLICY_URL` để thay chuỗi giữ chỗ `[chưa chốt nhà cung cấp]` trên `/consent`.
-  2. **Dọn dẹp nhánh Git & Triển khai `T-606`:** Xóa nhánh remote `origin/feat/multi-provider-completion` đã merge, chốt xử lý nhánh cũ `feat/core-pipeline`, cấu hình `.env.production` trên máy chủ thật và diễn tập khôi phục `scripts/restore.sh` trước khi mở Pilot.
+- **Hành động còn lại (cần máy chủ & quyết định vận hành của chủ dự án):**
+  1. **Triển khai máy chủ thật (`T-606`):** Cấp VPS / AWS EC2 + tên miền, điền `.env.production` (có thể dùng ngay cấu hình FPT AI Factory `DeepSeek-V4-Flash` đã kiểm chứng live cho `Q-03`), chạy `docker-compose.prod.yml`, `scripts/smoke.py` và diễn tập `scripts/restore.sh`.
+  2. **Mở Pilot & Mở rộng:** Mời nhóm người dùng thử (`T-306`, `T-607`), dọn nhánh Git cũ, và phát triển tiếp các tính năng nâng cấp (Đăng nhập Google OAuth -> Amazon Cognito, Amazon S3 `T-202`).

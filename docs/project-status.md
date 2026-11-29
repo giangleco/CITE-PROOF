@@ -2,9 +2,9 @@
 
 | Thuộc tính | Giá trị |
 |---|---|
-| Cập nhật | 27/11/2026 |
+| Cập nhật | 29/11/2026 |
 | Phase hiện tại | Phase 6 — Implementation |
-| Trạng thái phase | IN_PROGRESS (MVP mã trên `main`; nhánh `feat/multi-provider-completion` thêm nhiều provider LLM và hoàn tất việc mã còn lại; việc còn mở là nghiên cứu, dữ liệu, pilot, chạy LLM thật) |
+| Trạng thái phase | IN_PROGRESS (MVP mã và kiểm chứng live đã đạt: 1.865 test tự động xanh, GROBID live đạt, LLM live + bài PDF thật đầu-cuối đạt trên FPT AI Factory `DeepSeek-V4-Flash` và Google Gemini; việc còn mở là triển khai máy chủ pilot T-606, pilot người dùng, dữ liệu và thực nghiệm) |
 | Milestone hiện tại | Chưa áp dụng (milestone bắt đầu từ M0 trong `11`) |
 
 ## Tiến độ theo phase
@@ -18,7 +18,7 @@
 | 4 | Project Planning | `11`, `task-tracking.md` | IN_PROGRESS | Theo dõi ở `task-tracking.md` |
 | 5 | Development Preparation | `12`, `13` | COMPLETED (ngầm định) | CI, quy ước, chiến lược test đang áp dụng |
 | 6 | Implementation | Mã nguồn | IN_PROGRESS | Mã hoàn tất (T-604 xong); còn T-606 vận hành và các task chờ dữ liệu (`task-tracking.md`) |
-| 7 | Testing & Quality Assurance | `13` | IN_PROGRESS | 1856 test tự động, coverage 96%; thực nghiệm T-7xx chưa chạy |
+| 7 | Testing & Quality Assurance | `13` | IN_PROGRESS | 1.865 test tự động (coverage 96%), GROBID live đạt, LLM live & bài PDF thật đầu-cuối đạt (`docs/live-check.md`); thực nghiệm T-7xx chưa chạy |
 | 8 | Deployment & DevOps | `14` | IN_PROGRESS | Có `docker-compose.prod.yml`, backup, smoke; T-606 chưa chạy thật |
 | 9 | Monitoring & Maintenance | `15` | NOT_STARTED | Bản nháp trước |
 
@@ -50,9 +50,9 @@ Phát hiện mới từ desk research (`02` §4.4): R-10 tăng mức độ chú 
 
 ## Hành động tiếp theo
 
-1. Cấu hình một provider LLM rồi chạy `docs/live-check.md` (b), (d); ghi chi phí thật (chưa chạy: chưa cấu hình LLM).
-2. Chốt Q-03 (tên và link chính sách dữ liệu nhà cung cấp LLM trên màn hình đồng ý).
-3. Chọn máy chủ và tên miền, làm T-606; sau đó Pilot (T-306, T-607).
+1. Chọn máy chủ (VPS / AWS EC2) và tên miền, điền `.env.production` (ứng viên provider Q-03 đã kiểm chứng live: FPT AI Factory `DeepSeek-V4-Flash` — `https://fptcloud.com/privacy-policy`) và thực hiện T-606 (deploy, smoke test, diễn tập `restore.sh`).
+2. Mời nhóm người dùng thử Pilot (T-306, T-607) và xử lý phản hồi (T-801).
+3. (Tùy chọn nâng cấp sản phẩm / AWS): Đăng nhập Google OAuth -> Amazon Cognito, Amazon S3 Object Storage (T-202).
 4. Làm M0 (T-001…T-010) và dữ liệu đánh giá (T-E01…T-E07), rồi thực nghiệm T-701…T-705.
 5. Quyết định số phận nhánh `feat/core-pipeline` và trả lời Q-10.
 
@@ -67,3 +67,4 @@ Phát hiện mới từ desk research (`02` §4.4): R-10 tăng mức độ chú 
 | 24/11/2026 | Giao diện web v1 (ADR-005; `.stitch/DESIGN.md`, `.stitch/SITE.md`) hoàn tất trên nhánh feat/web-ui: đăng nhập, đồng ý, tải lên, tiến độ, báo cáo 4 phần, phản hồi, xóa dữ liệu, bài mẫu, chế độ thử. T-305 kéo lên làm trước |
 | 27/11/2026 | MVP mã hoàn tất trên `main`; phase hiện tại chuyển sang Phase 6; Compose nạp `.env`; làm mới README và task-tracking |
 | 27/11/2026 | Nhánh `feat/multi-provider-completion`: nhiều provider LLM, xuất HTML in được (T-604), sửa việc hoãn P1, coverage trong CI, hướng dẫn kiểm tra live (`docs/live-check.md`), audit §6. GROBID live đạt; LLM live chưa chạy: chưa cấu hình LLM |
+| 29/11/2026 | Merge PR #1 vào `main`, vá cô lập `provider` cho `agent_step_cache_key`, bắt `httpx.TransportError`, banner `provider_changed` trên trang tổng quan (1.865 test xanh); đồng bộ `dev`; hoàn tất kiểm chứng live LLM (Google Gemini `gemini-3.8-flash` và FPT AI Factory `DeepSeek-V4-Flash`) cùng chạy bài PDF thật đầu-cuối (`automl_cita_2025.pdf`, V0 & V2, ~0,029 USD/bài) |

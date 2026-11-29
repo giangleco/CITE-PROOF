@@ -266,8 +266,8 @@ Nhánh `feat/multi-provider-completion` (từ `main`, 27/11/2026). Số liệu c
 | `CITEPROOF_REQUIRE_DB=1 uv run pytest -q --cov=citeproof --cov-report=term` | **1856 passed, 3 skipped** trong 170,55 s; `TOTAL 11010 447 96%` (coverage 96%) |
 | 3 test skip | Test live LLM (`tests/llm/test_llm_live.py`, 2 mục, cần `CITEPROOF_LIVE_LLM=1`) và GROBID live (`tests/integrations/test_grobid.py`, cần `CITEPROOF_LIVE_GROBID=1`) |
 | GROBID live: `docker compose up -d grobid`, `curl -s localhost:8070/api/isalive` → `true`, rồi `CITEPROOF_LIVE_GROBID=1 uv run pytest -m grobid -q` | `1 passed, 1858 deselected in 17.40s` |
-| LLM live (`CITEPROOF_LIVE_LLM=1 uv run pytest -m live -q`) | **chưa chạy: chưa cấu hình LLM** (`Settings().llm_configured` in `False`) |
-| Một bài thật qua UI, đo chi phí thật | **chưa chạy: chưa cấu hình LLM** |
+| LLM live (`CITEPROOF_LIVE_LLM=1 uv run pytest -m live -q`) | **Đạt (29/11/2026)**: Google Gemini (`gemini-3.8-flash`, `2 passed in 222.03s`) và FPT AI Factory (`DeepSeek-V4-Flash`, `structured_output=none`, `2 passed in 5.63s`) |
+| Một bài thật qua UI, đo chi phí thật | **Đạt (29/11/2026)**: `automl_cita_2025.pdf` (12 trang, 32 ref, 41 claim) trên FPT `DeepSeek-V4-Flash` — `V0` (`\$0,0320`) và `V2` RAG (`COMPLETED`, 9/9 quote nguyên văn khớp, S8 `\$0,0086`, tổng bài lạnh `~\$0,0293`); xem `docs/live-check.md` |
 
 ### 6.2 Từng mục audit
 
@@ -278,7 +278,7 @@ Nhánh `feat/multi-provider-completion` (từ `main`, 27/11/2026). Số liệu c
 | A-3 project-status cũ | Task 16 | Đã làm mới | `docs/project-status.md` |
 | A-4 chú thích `feat/core-pipeline` | Task 1 `5a75633` | Đã sửa chú thích; xóa/đẩy nhánh cũ vẫn chờ người dùng | `grep -n "feat/core-pipeline" docs/task-tracking.md` |
 | A-5 coverage | Task 16 | Đã làm: CI chạy `--cov=citeproof --cov-report=term`, không đặt ngưỡng | `uv run pytest --cov=citeproof --cov-report=term` (TOTAL 96%) |
-| A-6 chạy live | Task 16 | **Một phần**: GROBID live đạt; LLM live và bài thật qua UI chưa chạy (chưa cấu hình LLM) | `docs/live-check.md` |
+| A-6 chạy live | Task 16 + 29/11/2026 | **Đạt**: GROBID live, LLM live (Gemini + FPT `DeepSeek-V4-Flash`) và chạy bài PDF thật đầu-cuối (`automl_cita_2025.pdf`, V0 & V2) đều đạt | `docs/live-check.md` |
 | §3.2 T-604 HTML in được | Task 15 `9b990ba`, `b535443` | Đã xong (COMPLETED) | `uv run pytest tests/web tests/modules -q -k report` |
 | §3.5 P1: migration 0010 trùng lặp | Task 11 `5f7df9f`, `44020b8` | Đã sửa | `CITEPROOF_REQUIRE_DB=1 uv run pytest tests/db -q` |
 | §3.5 P1: job RUNNING lease NULL | Task 11 `5f7df9f` | Đã sửa | `CITEPROOF_REQUIRE_DB=1 uv run pytest tests/pipeline tests/db -q` |

@@ -41,4 +41,7 @@ CITEPROOF_LIVE_GROBID=1 uv run pytest -m grobid -q
 |---|---|---|---|---|---|
 | 27/11/2026 | (c) GROBID live | GROBID 0.8.1 | `1 passed, 1858 deselected in 17.40s` | 0 | Task 16 |
 | 27/11/2026 | (b) LLM live | - | chưa chạy: chưa cấu hình LLM | - | - |
-| | (d) Bài thật qua UI | | | | |
+| 29/11/2026 | (b) LLM live | Google Gemini (`gemini-3.8-flash`) | `2 passed, 1866 deselected in 222.03s (0:03:42)` | ~0.001 | Chủ dự án |
+| 29/11/2026 | (b) LLM live | FPT AI Factory (`DeepSeek-V4-Flash`, `structured_output=none`) | `2 passed, 1866 deselected in 5.63s` | ~0.0001 | Chủ dự án |
+| 29/11/2026 | (d) Bài thật qua UI (`automl_cita_2025.pdf`, 12 trang, 32 ref, 41 claim) | FPT AI Factory (`DeepSeek-V4-Flash`) — biến thể `V0` (lạnh, gồm S4 16 gọi + S8 31 gọi) | `COMPLETED`, 0 cảnh báo, 47 gọi LLM (S4 `437.2s`, S8 `91.5s`) | 0.0320 | Chủ dự án |
+| 29/11/2026 | (d) Bài thật qua UI (`automl_cita_2025.pdf`, 12 trang, 32 ref, 41 claim, 4 OA full-text + 7 abstract) | FPT AI Factory (`DeepSeek-V4-Flash`) — biến thể `V2` (RAG, S8 11 gọi `verdict.judge`, avg `12.1s`) | `COMPLETED`, 0 cảnh báo, 9/9 bằng chứng khớp nguyên văn (`0` bị hạ mức `QUOTE_NOT_VERBATIM`) | 0.0086 (S8; tổng bài lạnh ~0.0293) | Chủ dự án |
