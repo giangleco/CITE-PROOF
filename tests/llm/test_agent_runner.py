@@ -138,8 +138,9 @@ def runner(
     *,
     mode: CacheMode = CacheMode.READ_WRITE,
     cache: InMemoryCacheStore | None = None,
+    provider_name: str = "scripted",
 ) -> tuple[AgentRunner, ScriptedProvider]:
-    provider = ScriptedProvider(turns=turns)
+    provider = ScriptedProvider(turns=turns, name=provider_name)
     agent_runner = AgentRunner(
         provider,
         cache if cache is not None else InMemoryCacheStore(),
@@ -536,6 +537,7 @@ async def test_cache_key_changes_with_catalog_version(
     ]
     expected = agent_step_cache_key(
         namespace=ctx.namespace,
+        provider="scripted",
         agent="evidence_investigator",
         agent_version="v1",
         tool_catalog_version="v1",
@@ -554,6 +556,39 @@ async def test_cache_key_changes_with_catalog_version(
     other_runner, _ = runner(session_factory, [], mode=CacheMode.REPLAY_ONLY, cache=cache)
     with pytest.raises(CacheMissError):
         await run(other_runner, ctx, [LookupTool()], catalog="v2")
+
+
+async def test_cache_key_isolates_providers(
+    session_factory: async_sessionmaker[AsyncSession], ctx: CallContext
+) -> None:
+    """Hai provider khác định danh nhưng trùng tên model không bao giờ dùng chung cache agent."""
+    cache = InMemoryCacheStore()
+    host_a = "openai_compatible:host-a.example"
+    host_b = "openai_compatible:host-b.example"
+
+    runner_a, _ = runner(
+        session_factory, [submit("from-a", "s1")], cache=cache, provider_name=host_a
+    )
+    first = await run(runner_a, ctx, [LookupTool()])
+    assert first.output == Answer(answer="from-a")
+
+    replay_a, _ = runner(
+        session_factory, [], mode=CacheMode.REPLAY_ONLY, cache=cache, provider_name=host_a
+    )
+    assert (await run(replay_a, ctx, [LookupTool()])).output == Answer(answer="from-a")
+
+    replay_b, _ = runner(
+        session_factory, [], mode=CacheMode.REPLAY_ONLY, cache=cache, provider_name=host_b
+    )
+    with pytest.raises(CacheMissError):
+        await run(replay_b, ctx, [LookupTool()])
+
+    runner_b, provider_b = runner(
+        session_factory, [submit("from-b", "s2")], cache=cache, provider_name=host_b
+    )
+    second = await run(runner_b, ctx, [LookupTool()])
+    assert second.output == Answer(answer="from-b")
+    assert len(provider_b.turn_requests) == 1
 
 
 async def test_provider_error_status_error(

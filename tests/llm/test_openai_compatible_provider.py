@@ -306,3 +306,26 @@ async def test_timeout_is_retryable() -> None:
         await provider.complete(request())
     assert "APITimeoutError" in str(info.value)
     await http.aclose()
+
+
+async def test_raw_httpx_transport_error_is_retryable_without_leaking() -> None:
+    class _FailingCompletions:
+        async def create(self, **_kwargs: Any) -> Any:
+            raise httpx.ReadError("SECRET body leaked")
+
+    class _FailingChat:
+        completions = _FailingCompletions()
+
+    class _FailingSDK:
+        chat = _FailingChat()
+
+    provider = OpenAICompatibleProvider(
+        _FailingSDK(),  # type: ignore[arg-type]
+        identity=IDENTITY,
+        structured_output="json_schema",
+        send_reasoning_effort=False,
+    )
+    with pytest.raises(RetryableError) as info:
+        await provider.complete(request())
+    assert str(info.value) == f"{IDENTITY} ReadError status=None"
+    assert "SECRET" not in str(info.value)

@@ -90,9 +90,18 @@ def _can_start_child(overview: Overview, settings: Settings) -> bool:
 
 
 @router.get("/runs/{run_id}/report")
-async def overview_page(request: Request, db: Db, current: UserDep, run_id: UUID) -> Response:
+async def overview_page(
+    request: Request, db: Db, settings: AppSettings, current: UserDep, run_id: UUID
+) -> Response:
     overview = await report.get_overview(db, user=current.user, run_id=run_id)
-    return _page(request, current, overview, "overview", "pages/report_overview.html", {})
+    return _page(
+        request,
+        current,
+        overview,
+        "overview",
+        "pages/report_overview.html",
+        {"provider_changed": _provider_changed(overview, settings)},
+    )
 
 
 @router.get("/runs/{run_id}/references")

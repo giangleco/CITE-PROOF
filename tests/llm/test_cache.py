@@ -53,9 +53,10 @@ def test_key_ignores_dict_order_but_tracks_versions_and_attempt() -> None:
     assert k != worker_cache_key(**BASE, inputs={"a": 1, "b": 2}, attempt=2)
 
 
-def test_agent_step_key_tracks_messages() -> None:
+def test_agent_step_key_tracks_messages_and_provider() -> None:
     kw: dict[str, Any] = {
         "namespace": "eval:D@h",
+        "provider": "openai_compatible:host-a",
         "agent": "a",
         "agent_version": "1",
         "tool_catalog_version": "c1",
@@ -63,6 +64,9 @@ def test_agent_step_key_tracks_messages() -> None:
     }
     assert agent_step_cache_key(**kw, messages=[{"r": "u"}]) != agent_step_cache_key(
         **kw, messages=[{"r": "x"}]
+    )
+    assert agent_step_cache_key(**kw, messages=[{"r": "u"}]) != agent_step_cache_key(
+        **{**kw, "provider": "openai_compatible:host-b"}, messages=[{"r": "u"}]
     )
 
 
@@ -194,6 +198,7 @@ def test_namespace_is_part_of_keys() -> None:
     }
     assert len(keys) == 3
     kw: dict[str, Any] = {
+        "provider": "p",
         "agent": "a",
         "agent_version": "1",
         "tool_catalog_version": "c",

@@ -363,6 +363,7 @@ class AgentRunner:
         model = cfg.spec.model
         key = agent_step_cache_key(
             namespace=cfg.ctx.namespace,
+            provider=self._provider.name,
             agent=cfg.agent.value,
             agent_version=cfg.version,
             tool_catalog_version=cfg.tool_catalog_version,

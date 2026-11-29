@@ -10,6 +10,7 @@ import logging
 from collections.abc import Awaitable, Mapping, Sequence
 from typing import Any, Literal, cast
 
+import httpx
 import openai
 from openai.types.chat import ChatCompletion, ChatCompletionMessageParam
 
@@ -262,6 +263,9 @@ class OpenAICompatibleProvider:
         except openai.APIError as exc:
             # Lỗi SDK khác (APIResponseValidationError...): str(exc) có thể chứa thân phản hồi.
             raise ExternalServiceError(self._describe(exc, None)) from exc
+        except httpx.TransportError as exc:
+            # Lỗi mạng/đọc thân phản hồi thoát khỏi lớp bọc của SDK.
+            raise RetryableError(self._describe(exc, None)) from exc
 
     def _describe(self, exc: Exception, status: int | None) -> str:
         return f"{self.name} {type(exc).__name__} status={status}"

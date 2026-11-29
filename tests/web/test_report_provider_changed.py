@@ -105,16 +105,21 @@ async def test_report_hides_actions_when_provider_changed(
     upload_action = f'action="/runs/{run_id}/missing/{waiting_entry}/upload"'
 
     # Cùng provider: các hành động hiện như cũ.
+    overview = (await client.get(f"/runs/{run_id}/report")).text
     missing = (await client.get(f"/runs/{run_id}/missing")).text
     references = (await client.get(f"/runs/{run_id}/references")).text
     assert labels.REVERIFY_BUTTON in missing
     assert upload_action in missing
     assert labels.RETRY_LOOKUPS_BUTTON in references
+    assert labels.LLM_PROVIDER_CHANGED not in overview
     assert labels.LLM_PROVIDER_CHANGED not in missing
 
     await _freeze(session_factory, run_id, OLD_PROVIDER)
+    overview_resp = await client.get(f"/runs/{run_id}/report")
     missing = (await client.get(f"/runs/{run_id}/missing")).text
     references = (await client.get(f"/runs/{run_id}/references")).text
+    assert overview_resp.status_code == 200
+    assert labels.LLM_PROVIDER_CHANGED in overview_resp.text
     assert labels.REVERIFY_BUTTON not in missing
     assert upload_action not in missing
     assert labels.RETRY_LOOKUPS_BUTTON not in references
@@ -122,7 +127,6 @@ async def test_report_hides_actions_when_provider_changed(
     assert labels.LLM_PROVIDER_CHANGED in references
 
     # Báo cáo vẫn xem và xuất được.
-    assert (await client.get(f"/runs/{run_id}/report")).status_code == 200
     export = await client.get(f"/runs/{run_id}/report.md")
     assert export.status_code == 200
 

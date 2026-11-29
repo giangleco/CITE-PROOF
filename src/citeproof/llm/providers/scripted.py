@@ -15,7 +15,9 @@ class ScriptedProvider:
         responses: Sequence[ProviderResponse | BaseException] = (),
         *,
         turns: Sequence[TurnResponse | BaseException] = (),
+        name: str = "scripted",
     ) -> None:
+        self.name = name
         self._responses = list(responses)
         self._turns = list(turns)
         self.requests: list[ProviderRequest] = []

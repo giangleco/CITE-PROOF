@@ -89,6 +89,7 @@ def worker_cache_key(
 def agent_step_cache_key(
     *,
     namespace: str,
+    provider: str,
     agent: str,
     agent_version: str,
     tool_catalog_version: str,
@@ -98,6 +99,7 @@ def agent_step_cache_key(
     return _digest(
         {
             "namespace": namespace,
+            "provider": provider,
             "agent": agent,
             "agent_version": agent_version,
             "tool_catalog_version": tool_catalog_version,
