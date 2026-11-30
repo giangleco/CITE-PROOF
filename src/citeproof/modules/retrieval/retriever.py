@@ -1,8 +1,11 @@
-"""Truy xuất lexical cho một cặp claim-nguồn và ghi `retrieval_results` (spec §7.7, QĐ-24).
+"""Truy xuất cho một cặp claim-nguồn và ghi `retrieval_results` (spec §7.7, QĐ-24, ADR-012).
 
-`Retriever.retrieve` chỉ đọc (và gọi W3 trước mọi truy vấn DB, nên không giữ kết nối trong khi
-chờ LLM); `write_results` ghi, gọi trong `fenced_session` của stage. V3 dùng lại `retrieve`
-với `queries` riêng cho từng ý (`subclaim:s<n>`). Không log văn bản claim hay đầu ra LLM.
+Theo `RunConfig.retrieval`: `lexical` (mặc định, như v1), `hybrid` (lexical + vector) hoặc
+`vector`. Nhánh vector của biến thể `<v>` có tên `<v>:vec` và chỉ chạy khi embedder hiện tại
+đúng model đóng băng của lần chạy. `Retriever.retrieve` chỉ đọc và gọi mạng (W3, embedding
+truy vấn) trước mọi truy vấn DB, nên không giữ kết nối trong khi chờ; `write_results` ghi, gọi
+trong `fenced_session` của stage. V3 dùng lại `retrieve` với `queries` riêng cho từng ý
+(`subclaim:s<n>`). Không log văn bản claim hay đầu ra LLM.
 """
 
 import logging
@@ -18,10 +21,11 @@ from citeproof.core.enums import LLMTask, StageName
 from citeproof.core.errors import CiteProofError, InternalError, LLMOutputError, RetryableError
 from citeproof.db.models import RetrievalResult, SourceChunk
 from citeproof.llm.types import CacheEntryInvalidError, CacheMissError, CallContext
-from citeproof.modules.retrieval.fusion import ScoredChunk, rrf
+from citeproof.modules.retrieval.fusion import Hit, ScoredChunk, rrf
 from citeproof.modules.retrieval.lexical import LexicalHit, build_tsquery, search_chunks
 from citeproof.modules.retrieval.pairs import ClaimPair
 from citeproof.modules.retrieval.translate import translate_claim
+from citeproof.modules.retrieval.vector import VectorHit, vector_search
 from citeproof.pipeline.config import RunInfo
 from citeproof.pipeline.deps import PipelineDeps, call_context
 
@@ -31,12 +35,13 @@ logger = logging.getLogger(__name__)
 
 ORIGINAL = "original"
 TRANSLATED = "translated"
+VECTOR_SUFFIX = ":vec"
 
 
 @dataclass(frozen=True)
 class RetrievalOutput:
     fused: list[ScoredChunk] = field(default_factory=list)
-    by_variant: dict[str, list[LexicalHit]] = field(default_factory=dict)
+    by_variant: dict[str, list[Hit]] = field(default_factory=dict)
 
 
 class Retriever:
@@ -73,6 +78,38 @@ class Retriever:
             logger.warning("w3_skipped", extra={"error_type": type(exc).__name__})
         return None
 
+    async def _query_vectors(
+        self,
+        info: RunInfo,
+        texts: Mapping[str, str],
+        ctx: CallContext,
+        *,
+        last_attempt: bool,
+    ) -> dict[str, list[float]]:
+        """Vector truy vấn cho từng biến thể; {} khi không có embedder đúng model hoặc lỗi."""
+        embedder = self._deps.embedder
+        model = info.config.embedding_model
+        if model is None or embedder.model != model:
+            logger.warning("embedding_unavailable", extra={"error_type": "EmbeddingModelMismatch"})
+            return {}
+        vectors: dict[str, list[float]] = {}
+        try:
+            for variant, text in texts.items():
+                vector = await embedder.embed_query(text, ctx)
+                if vector is not None:
+                    vectors[variant] = vector
+        except RetryableError as exc:
+            if not last_attempt:
+                raise
+            logger.warning("embedding_skipped", extra={"error_type": type(exc).__name__})
+            return {}
+        except (InternalError, CacheMissError, CacheEntryInvalidError):
+            raise
+        except CiteProofError as exc:
+            logger.warning("embedding_skipped", extra={"error_type": type(exc).__name__})
+            return {}
+        return vectors
+
     async def retrieve(
         self,
         session: AsyncSession,
@@ -92,13 +129,31 @@ class Retriever:
                 texts[TRANSLATED] = translated
         else:
             texts = dict(queries)
+        mode = info.config.retrieval
+        vectors: dict[str, list[float]] = {}
+        if mode != "lexical":  # gọi mạng trước truy vấn DB đầu tiên
+            vectors = await self._query_vectors(info, texts, ctx, last_attempt=last_attempt)
         k = info.config.retrieval_k
-        by_variant: dict[str, list[LexicalHit]] = {}
-        for variant, text in texts.items():
-            tsquery = build_tsquery(text)
-            if tsquery is None:
-                continue
-            by_variant[variant] = await search_chunks(session, source_file_id, tsquery, k)
+        by_variant: dict[str, list[Hit]] = {}
+        if mode != "vector":
+            for variant, text in texts.items():
+                tsquery = build_tsquery(text)
+                if tsquery is None:
+                    continue
+                by_variant[variant] = list(await search_chunks(session, source_file_id, tsquery, k))
+        model = info.config.embedding_model
+        if model is not None:
+            for variant, vector in vectors.items():
+                by_variant[variant + VECTOR_SUFFIX] = list(
+                    await vector_search(
+                        session,
+                        source_file_id,
+                        vector,
+                        k,
+                        model=model,
+                        min_similarity=info.config.vector_min_similarity,
+                    )
+                )
         return RetrievalOutput(fused=rrf(by_variant, limit=k), by_variant=by_variant)
 
     async def write_results(
@@ -120,8 +175,8 @@ class Retriever:
                 "source_file_id": source_file_id,
                 "source_chunk_id": hit.chunk_id,
                 "rank": rank,
-                "score_lexical": hit.score,
-                "score_vector": None,
+                "score_lexical": hit.score if isinstance(hit, LexicalHit) else None,
+                "score_vector": hit.score if isinstance(hit, VectorHit) else None,
                 "score_fused": fused[hit.chunk_id],
                 "query_variant": variant,
             }

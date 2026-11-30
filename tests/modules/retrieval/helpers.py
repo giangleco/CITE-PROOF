@@ -131,3 +131,61 @@ async def add_claims(
             ids.append(claim.id)
         await s.commit()
     return ids
+
+
+# --- Embedding giả theo khái niệm (song ngữ), cho test truy xuất vector ---------------------
+
+CONCEPTS: dict[int, tuple[str, ...]] = {
+    0: ("residual", "skip connection", "kết nối tắt"),
+    1: ("accuracy", "độ chính xác"),
+    2: ("licensing", "license", "giấy phép"),
+    3: ("dataset", "bộ dữ liệu"),
+}
+
+
+def concept_vector(text: str) -> list[float]:
+    """Vector 1024 chiều: trục i bật khi văn bản nhắc khái niệm i (tiếng Anh hoặc tiếng Việt)."""
+    from citeproof.db.models.sources import EMBEDDING_DIM
+
+    lowered = text.lower()
+    vector = [0.0] * EMBEDDING_DIM
+    for axis, words in CONCEPTS.items():
+        if any(word in lowered for word in words):
+            vector[axis] = 1.0
+    vector[EMBEDDING_DIM - 1] = 0.05  # tránh vector 0 (cosine không xác định)
+    return vector
+
+
+class ConceptEmbedder:
+    def __init__(self, model: str = "fake-embed") -> None:
+        self.model = model
+        self.calls: list[list[str]] = []
+
+    async def embed(self, texts: Sequence[str]) -> list[list[float]]:
+        self.calls.append(list(texts))
+        return [concept_vector(t) for t in texts]
+
+
+async def set_embeddings(
+    session_factory: SessionFactory,
+    source_id: uuid.UUID,
+    *,
+    model: str | None = "fake-embed",
+    skip: Sequence[int] = (),
+) -> None:
+    """Ghi vector khái niệm cho mọi chunk của nguồn (trừ `skip`, để NULL)."""
+    from sqlalchemy import update
+
+    async with session_factory() as s:
+        chunks = (
+            await s.execute(select(SourceChunk).where(SourceChunk.source_file_id == source_id))
+        ).scalars()
+        for chunk in chunks:
+            if chunk.chunk_index in skip:
+                continue
+            await s.execute(
+                update(SourceChunk)
+                .where(SourceChunk.id == chunk.id)
+                .values(embedding=concept_vector(chunk.text), embedding_model=model)
+            )
+        await s.commit()
