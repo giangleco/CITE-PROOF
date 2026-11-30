@@ -1,0 +1,8 @@
+# V2-X1-hybrid: lexical + vector retrieval on the original claim (no W3 translation), then W5.
+# Needs CITEPROOF_EMBEDDING_BASE_URL (and model) set when running; embedding_model is taken from
+# settings like the product. Without an embedder the vector branch is skipped (lexical only).
+variant: V2
+cross_lingual: X1
+retrieval: hybrid
+limits:
+  max_cost_usd: 5.0
