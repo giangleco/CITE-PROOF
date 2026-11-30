@@ -166,7 +166,7 @@ def mount_web(app: FastAPI, settings: Settings) -> None:
     app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
     _install_handlers(app)
     for router in ROUTERS:
-        app.include_router(router)
+        app.include_router(router, include_in_schema=False)  # trang HTML: không thuộc REST API
     app.add_middleware(
         BodyLimitMiddleware,
         max_bytes=settings.max_upload_bytes + _FORM_OVERHEAD_BYTES,

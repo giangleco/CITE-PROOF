@@ -88,3 +88,13 @@ async def test_domain_errors_keep_their_code_and_html_pages_stay_html(
     await login(client, session_factory, email="w@b.vn")
     page = await client.get(f"/runs/{uuid.uuid4()}")
     assert page.status_code == 404 and page.headers["content-type"].startswith("text/html")
+
+
+async def test_openapi_lists_only_api_routes_and_docs_are_off(client: httpx.AsyncClient) -> None:
+    schema = await client.get("/api/v1/openapi.json")
+    assert schema.status_code == 200
+    paths = list(schema.json()["paths"])
+    assert paths and all(path.startswith("/api/v1/") for path in paths)
+    assert "/admin/users" not in paths
+    for path in ("/docs", "/redoc", "/openapi.json"):
+        assert (await client.get(path)).status_code == 404, path

@@ -244,3 +244,33 @@ async def test_concurrent_requests_respect_hourly_cap(
         count = await s.scalar(select(func.count()).select_from(PasswordResetToken))
     assert sum(sent) == 3
     assert count == 3
+
+
+async def test_reset_and_change_password_revoke_api_tokens(
+    session_factory: SessionFactory, clean_db: None, settings: Settings
+) -> None:
+    from citeproof.services import api_tokens
+
+    async with session_factory() as s:
+        user = await new_user(s)
+        _, first = await api_tokens.create_token(s, user=user, name="a", expires_in_days=None)
+        message = await password.request_reset(s, settings, email="u@b.vn")
+        await s.commit()
+        assert message is not None
+        await password.reset_password(s, token=_token(message.text), new_password=NEW)
+        await s.commit()
+        assert await api_tokens.authenticate_token(s, first) is None
+
+        _, second = await api_tokens.create_token(s, user=user, name="b", expires_in_days=None)
+        keep = await auth.create_session(s, settings, user_id=user.id)
+        await password.change_password(
+            s,
+            settings,
+            user=user,
+            current_password=NEW,
+            new_password="mat-khau-thu-ba-dai",
+            keep_token=keep,
+            ip="10.0.0.1",
+        )
+        await s.commit()
+        assert await api_tokens.authenticate_token(s, second) is None
