@@ -14,7 +14,7 @@ VJOL = "https://vjol.info.vn/index/oai"
 
 def test_parse_ctu_page_records_and_token() -> None:
     page = parse_list_records((FIXTURES / "oai_ctu_page1.xml").read_bytes(), endpoint=CTU)
-    assert page.token == "0cb33873afc101c9401109e3eb9aea5b"
+    assert page.token == "trang-2"
     assert len(page.records) == 3
     first = page.records[0]
     assert first.identifier == "oai:ctujsvn.ojs-3211:article/1"
