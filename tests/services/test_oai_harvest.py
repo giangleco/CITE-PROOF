@@ -51,7 +51,7 @@ async def test_harvest_follows_resumption_and_upserts(
     stats = await _harvest(session_factory, api, sleeps)
     assert [dict(r.url.params) for r in api.requests] == [
         {"verb": "ListRecords", "metadataPrefix": "oai_dc"},
-        {"verb": "ListRecords", "resumptionToken": "0cb33873afc101c9401109e3eb9aea5b"},
+        {"verb": "ListRecords", "resumptionToken": "trang-2"},
     ]
     assert sleeps == [5.0]
     assert stats.pages == 2 and stats.upserted == 4 and stats.deleted == 1  # type: ignore[attr-defined]
@@ -75,7 +75,7 @@ async def test_harvest_resumes_from_saved_token(
     await _harvest(session_factory, first, sleeps, max_pages=1)
     async with session_factory() as s:
         state = await s.get(OaiHarvestState, ENDPOINT)
-    assert state is not None and state.resumption_token == "0cb33873afc101c9401109e3eb9aea5b"
+    assert state is not None and state.resumption_token == "trang-2"
     second = _Api()
     await _harvest(session_factory, second, sleeps)
     assert "resumptionToken" in dict(second.requests[0].url.params)

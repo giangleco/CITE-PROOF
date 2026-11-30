@@ -137,6 +137,6 @@
 
 		<resumptionToken expirationDate="2026-12-01T14:03:16Z"
 			completeListSize="5294"
-			cursor="0">0cb33873afc101c9401109e3eb9aea5b</resumptionToken>
+			cursor="0">trang-2</resumptionToken>
 	</ListRecords>
 </OAI-PMH>
