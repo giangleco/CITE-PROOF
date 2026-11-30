@@ -1,0 +1,51 @@
+{% extends "base.html" %}
+{% from "partials/ui.html" import csrf, field_error, notice %}
+{% block title %}Quản trị người dùng | CiteProof{% endblock %}
+{% block content %}
+<div class="stack">
+  <div class="page-head"><div><h1>Quản trị</h1><p class="lede">Tạo tài khoản và mã mời cho người dùng thử.</p></div></div>
+  {% set tab = 'users' %}{% include "partials/admin_tabs.html" %}
+  {% if created %}{{ notice("Đã tạo tài khoản.") }}{% endif %}
+  <form class="panel form" method="post" action="/admin/users">
+    {{ csrf(csrf_token) }}
+    <h2 class="m0">Tạo tài khoản</h2>
+    <div class="field{% if error %} invalid{% endif %}">
+      <label for="email">Email</label>
+      <input id="email" name="email" type="email" autocomplete="off" required value="{{ form.email or '' }}">
+    </div>
+    <div class="field">
+      <label for="display_name">Tên hiển thị</label>
+      <input id="display_name" name="display_name" type="text" maxlength="100" value="{{ form.display_name or '' }}">
+    </div>
+    <div class="field">
+      <label for="password">Mật khẩu ban đầu (ít nhất 10 ký tự)</label>
+      <input id="password" name="password" type="password" autocomplete="new-password" minlength="10" required>
+    </div>
+    <div class="field">
+      <label for="role">Vai trò</label>
+      <select id="role" name="role">
+        <option value="user"{% if form.role != 'admin' %} selected{% endif %}>Người dùng</option>
+        <option value="admin"{% if form.role == 'admin' %} selected{% endif %}>Nghiên cứu viên (admin)</option>
+      </select>
+    </div>
+    {{ field_error(error) }}
+    <div class="row"><button class="btn primary" type="submit">Tạo tài khoản</button></div>
+  </form>
+  <div class="panel table-wrap">
+    <table class="doc-table">
+      <thead><tr><th scope="col">Email</th><th scope="col">Tên hiển thị</th><th scope="col">Vai trò</th><th scope="col" class="col-date">Tạo lúc</th><th scope="col">Đồng ý dữ liệu</th></tr></thead>
+      <tbody>
+      {% for u in users %}
+        <tr>
+          <td class="break">{{ u.email }}</td>
+          <td>{{ u.display_name }}</td>
+          <td>{{ 'Nghiên cứu viên' if u.role == 'admin' else 'Người dùng' }}</td>
+          <td class="col-date muted small">{{ u.created_at | vn_time }}</td>
+          <td class="muted small">{{ u.consent_llm_at | vn_time if u.consent_llm_at else 'Chưa đồng ý' }}</td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}
