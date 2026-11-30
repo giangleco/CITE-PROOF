@@ -18,7 +18,13 @@ from defusedxml.common import DefusedXmlException
 from citeproof.core.domain import normalize_doi
 from citeproof.core.errors import ExternalServiceError
 
-__all__ = ["OaiPage", "OaiRecordData", "oai_title_key", "parse_list_records"]
+__all__ = [
+    "OaiBadResumptionTokenError",
+    "OaiPage",
+    "OaiRecordData",
+    "oai_title_key",
+    "parse_list_records",
+]
 
 _OAI = "{http://www.openarchives.org/OAI/2.0/}"
 _DC = "{http://purl.org/dc/elements/1.1/}"
@@ -26,6 +32,12 @@ _NON_WORD = re.compile(r"[\W_]+")
 _DOI = re.compile(r"^10\.\d{4,9}/\S+$")
 _YEAR = re.compile(r"(\d{4})")
 _INDEX_PATH = "/index/article/"
+# Ký tự điều khiển không hợp lệ trong XML 1.0: một ký tự lạc trong tiêu đề sẽ làm hỏng cả trang.
+_ILLEGAL_XML = re.compile(rb"[\x00-\x08\x0b\x0c\x0e-\x1f]")
+
+
+class OaiBadResumptionTokenError(ExternalServiceError):
+    """Token phân trang hết hạn hoặc không hợp lệ: phải bắt đầu lại danh sách."""
 
 
 def oai_title_key(text: str) -> str:
@@ -56,6 +68,8 @@ class OaiRecordData:
 class OaiPage:
     records: list[OaiRecordData]
     token: str | None
+    # `responseDate` của máy chủ: mốc `from` an toàn cho lần thu thập tăng dần kế tiếp.
+    response_date: datetime | None = None
 
 
 def _bad(endpoint: str) -> ExternalServiceError:
@@ -137,21 +151,29 @@ def _record(node: Element, endpoint: str) -> OaiRecordData | None:
 def parse_list_records(body: bytes, *, endpoint: str) -> OaiPage:
     """Bản ghi và `resumptionToken` (None khi rỗng: hết danh sách) của một trang."""
     try:
-        root = SafeET.fromstring(body)
+        root = SafeET.fromstring(_ILLEGAL_XML.sub(b"", body))
     except (SafeET.ParseError, DefusedXmlException, ValueError) as exc:
         raise _bad(endpoint) from exc
     if root.tag != f"{_OAI}OAI-PMH":
         raise _bad(endpoint)
+    response_date = _text(root.find(f"{_OAI}responseDate"))
+    responded = _datestamp(response_date) if response_date else None
     error = root.find(f"{_OAI}error")
     if error is not None:
         if error.get("code") == "noRecordsMatch":
-            return OaiPage([], None)
+            return OaiPage([], None, responded)
+        if error.get("code") == "badResumptionToken":
+            raise OaiBadResumptionTokenError(
+                "Token phân trang OAI-PMH hết hạn.", code="OAI_BAD_RESUMPTION_TOKEN"
+            )
         raise ExternalServiceError(
             f"Nguồn OAI-PMH báo lỗi {error.get('code') or 'unknown'}.", code="OAI_ERROR"
         )
     listing = root.find(f"{_OAI}ListRecords")
     if listing is None:
         raise _bad(endpoint)
-    records = [r for r in (_record(n, endpoint) for n in listing.findall(f"{_OAI}record")) if r]
+    parsed = [r for r in (_record(n, endpoint) for n in listing.findall(f"{_OAI}record")) if r]
+    # Một identifier chỉ một lần mỗi trang (bản sau thắng): upsert không nhận khóa trùng.
+    records = list({r.identifier: r for r in parsed}.values())
     token = _text(listing.find(f"{_OAI}resumptionToken"))
-    return OaiPage(records, token)
+    return OaiPage(records, token, responded)

@@ -34,7 +34,9 @@ async def _add(session_factory: SessionFactory, galleys: list[str]) -> None:
 
 
 def _ref(title: str | None = TITLE) -> WorkRef:
-    return WorkRef(work_id=uuid.uuid4(), doi=None, arxiv_id=None, title=title)
+    return WorkRef(
+        work_id=uuid.uuid4(), doi=None, arxiv_id=None, title=title, metadata_source="oai_index"
+    )
 
 
 async def test_galley_view_url_becomes_download_for_allowed_host(
@@ -55,3 +57,31 @@ async def test_disallowed_host_or_missing_title_gives_nothing(
     access = OaiGalleyAccess(session_factory, ["ctujsvn.ctu.edu.vn"])
     assert await access.resolve(_ref()) == []
     assert await access.resolve(_ref(None)) == []
+
+
+async def test_galley_only_for_oai_index_works_with_a_unique_title(
+    session_factory: SessionFactory, clean_db: None
+) -> None:
+    await _add(
+        session_factory, ["https://ctujsvn.ctu.edu.vn/index.php/ctujsvn/article/view/1/3818"]
+    )
+    access = OaiGalleyAccess(session_factory, ["ctujsvn.ctu.edu.vn"])
+    other = WorkRef(
+        work_id=uuid.uuid4(), doi=None, arxiv_id=None, title=TITLE, metadata_source="crossref"
+    )
+    assert await access.resolve(other) == []
+    async with session_factory() as s:
+        s.add(
+            OaiRecord(
+                endpoint="https://ctujsvn.ctu.edu.vn/index.php/ctujsvn/oai",
+                identifier="oai:ctujsvn.ojs-3211:article/99",
+                datestamp=datetime(2022, 1, 1, tzinfo=UTC),
+                deleted=False,
+                title=TITLE,
+                title_norm=oai_title_key(TITLE),
+                authors=[],
+                galley_urls=["https://ctujsvn.ctu.edu.vn/index.php/ctujsvn/article/view/99/1"],
+            )
+        )
+        await s.commit()
+    assert await access.resolve(_ref()) == []  # hai bài cùng tiêu đề: không đoán

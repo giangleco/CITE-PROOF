@@ -247,9 +247,14 @@ async def _works(session: AsyncSession, work_ids: list[UUID]) -> list[_WorkView]
         row.id: row
         for row in (
             await session.execute(
-                select(Work.id, Work.doi, Work.arxiv_id, Work.title, Work.abstract).where(
-                    Work.id.in_(work_ids)
-                )
+                select(
+                    Work.id,
+                    Work.doi,
+                    Work.arxiv_id,
+                    Work.title,
+                    Work.abstract,
+                    Work.metadata_source,
+                ).where(Work.id.in_(work_ids))
             )
         ).all()
     }
@@ -264,7 +269,13 @@ async def _works(session: AsyncSession, work_ids: list[UUID]) -> list[_WorkView]
             levels[work_id].add(level)
     return [
         _WorkView(
-            ref=WorkRef(work_id=work_id, doi=row.doi, arxiv_id=row.arxiv_id, title=row.title),
+            ref=WorkRef(
+                work_id=work_id,
+                doi=row.doi,
+                arxiv_id=row.arxiv_id,
+                title=row.title,
+                metadata_source=row.metadata_source,
+            ),
             title=row.title,
             abstract=row.abstract,
             levels=frozenset(levels[work_id]),

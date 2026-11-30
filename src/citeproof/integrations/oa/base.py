@@ -27,8 +27,10 @@ class WorkRef:
     work_id: UUID
     doi: str | None
     arxiv_id: str | None
-    # Tiêu đề của work: nguồn `oai` tìm galley theo tiêu đề (tạp chí trong nước không có DOI).
+    # Tiêu đề và nguồn metadata của work: nguồn `oai` chỉ tìm galley cho work khớp từ chỉ mục
+    # OAI (tạp chí trong nước không có DOI), theo tiêu đề.
     title: str | None = None
+    metadata_source: str | None = None
 
 
 class AccessResolver(Protocol):

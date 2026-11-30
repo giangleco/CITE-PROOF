@@ -12,6 +12,7 @@ import asyncio
 import getpass
 import sys
 from collections.abc import Sequence
+from typing import Any
 
 import httpx
 from sqlalchemy import select
@@ -77,27 +78,43 @@ async def run(argv: Sequence[str]) -> int:
             elif args.command == "seed-sample":
                 return await _seed_sample(session, args.email)
             elif args.command == "harvest-oai":
-                endpoints = args.endpoint or settings.oai_endpoints
-                async with httpx.AsyncClient() as http:
-                    for endpoint in endpoints:
-                        stats = await harvest(
-                            factory,
-                            http,
-                            endpoint,
-                            delay_s=settings.oai_crawl_delay_seconds,
-                            max_pages=args.max_pages,
-                            contact_email=settings.contact_email,
-                        )
-                        print(
-                            f"{endpoint}: {stats.pages} trang, {stats.upserted} bản ghi, "
-                            f"{stats.deleted} bản ghi bị xóa"
-                        )
+                return await _harvest_oai(factory, settings, args.endpoint, args.max_pages)
     except CiteProofError as exc:
         print(f"Lỗi: {exc}", file=sys.stderr)
         return 1
     finally:
         await engine.dispose()
     return 0
+
+
+async def _harvest_oai(
+    factory: Any, settings: Any, endpoints: list[str] | None, max_pages: int | None
+) -> int:
+    """Từng endpoint độc lập: một endpoint lỗi không chặn các endpoint sau; lỗi → mã thoát 1."""
+    failed = False
+    async with httpx.AsyncClient() as http:
+        for endpoint in endpoints or settings.oai_endpoints:
+            try:
+                stats = await harvest(
+                    factory,
+                    http,
+                    endpoint,
+                    delay_s=settings.oai_crawl_delay_seconds,
+                    max_pages=max_pages,
+                    contact_email=settings.contact_email,
+                )
+            except CiteProofError as exc:
+                failed = True
+                print(f"{endpoint}: lỗi ({type(exc).__name__})", file=sys.stderr)
+                continue
+            if stats.skipped:
+                print(f"{endpoint}: đang có lượt thu thập khác, bỏ qua")
+                continue
+            print(
+                f"{endpoint}: {stats.pages} trang, {stats.upserted} bản ghi, "
+                f"{stats.deleted} bản ghi bị xóa"
+            )
+    return 1 if failed else 0
 
 
 async def _seed_sample(session: AsyncSession, email: str) -> int:

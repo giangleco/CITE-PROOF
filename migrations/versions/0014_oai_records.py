@@ -72,6 +72,7 @@ def upgrade() -> None:
         sa.Column("endpoint", sa.Text(), nullable=False),
         sa.Column("last_datestamp", sa.DateTime(timezone=True), nullable=True),
         sa.Column("resumption_token", sa.Text(), nullable=True),
+        sa.Column("list_started_at", sa.DateTime(timezone=True), nullable=True),
         sa.Column(
             "updated_at",
             sa.DateTime(timezone=True),

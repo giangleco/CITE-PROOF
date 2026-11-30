@@ -71,8 +71,11 @@ class MetadataGateway:
         *,
         breaker_threshold: int,
         sleep: Sleep = asyncio.sleep,
+        uncached: frozenset[str] = frozenset(),
     ) -> None:
         self._connectors = dict(connectors)
+        # Nguồn cục bộ (chỉ mục OAI): tra thẳng DB, không giữ kết quả cũ trong `metadata_cache`.
+        self._uncached = uncached
         self._cache = cache
         self._limiters = limiters
         self._breakers = {name: CircuitBreaker(breaker_threshold) for name in self._connectors}
@@ -140,7 +143,8 @@ class MetadataGateway:
         payload = {"op": op, "args": dict(args)}
         # Cache trước ngắt mạch: kết quả đã lưu không cần gọi nguồn nên vẫn dùng được khi nguồn
         # đang bị ngắt; chỉ lần không trúng cache mới xét bộ ngắt mạch.
-        cached = await self._cache.get(source, payload)
+        cache = source not in self._uncached
+        cached = await self._cache.get(source, payload) if cache else None
         if cached is not None and cached.outcome in _STATUS:
             return LookupOutcome(source, _STATUS[cached.outcome], cached.records)
         breaker = self._breakers[source]
@@ -160,7 +164,8 @@ class MetadataGateway:
             return LookupOutcome(source, "error", [])
         breaker.record_success()
         outcome = MetadataOutcome.OK if records else MetadataOutcome.NOT_FOUND
-        await self._cache.put(source, payload, outcome, records)
+        if cache:
+            await self._cache.put(source, payload, outcome, records)
         return LookupOutcome(source, _STATUS[outcome], records)
 
     async def _call_with_retries(
@@ -241,6 +246,7 @@ def make_gateway_factory(
             limiters,
             breaker_threshold=settings.metadata_breaker_threshold,
             sleep=sleep,
+            uncached=frozenset({"oai_index"} & set(connectors)),
         )
 
     return factory

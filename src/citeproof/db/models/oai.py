@@ -53,8 +53,11 @@ class OaiHarvestState(Base):
     __tablename__ = "oai_harvest_state"
 
     endpoint: Mapped[str] = mapped_column(Text, primary_key=True)
+    # Mốc `from` của lần thu thập kế tiếp: chỉ tiến khi một danh sách chạy xong hết.
     last_datestamp: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     resumption_token: Mapped[str | None] = mapped_column(Text)
+    # `responseDate` của trang đầu danh sách đang dở; thành `last_datestamp` khi danh sách xong.
+    list_started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     updated_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
     )
