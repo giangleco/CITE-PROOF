@@ -126,7 +126,7 @@ async def upload_document(
             user=current.user,
             filename=file.filename,
             data=data,
-            variant=_variant(current, variant),
+            options=documents.RunOptions(variant=_variant(current, variant)),
             demo=_demo(settings, demo_delay, demo_fail_at),
         )
     except (InputError, ConflictError, RateLimitedError) as exc:
@@ -163,7 +163,7 @@ async def submit_text(
             title=title,
             body=body,
             references=references,
-            variant=_variant(current, variant),
+            options=documents.RunOptions(variant=_variant(current, variant)),
             demo=_demo(settings, demo_delay, demo_fail_at),
         )
     except (InputError, ConflictError, RateLimitedError) as exc:
@@ -190,7 +190,11 @@ async def rerun(
 ) -> Response:
     document = await documents.get_own_document(db, user=current.user, document_id=document_id)
     run_id = await documents.start_run(
-        db, settings, user=current.user, document=document, variant=_variant(current, variant)
+        db,
+        settings,
+        user=current.user,
+        document=document,
+        options=documents.RunOptions(variant=_variant(current, variant)),
     )
     await db.commit()
     return RedirectResponse(f"/runs/{run_id}", status_code=303)
