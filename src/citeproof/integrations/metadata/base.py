@@ -109,15 +109,15 @@ def doi_path(doi: str) -> str:
 # --- HTTP -------------------------------------------------------------------------------------
 
 
-async def get_json(
+async def _fetch(
     http: httpx.AsyncClient,
     url: str,
     *,
     source: str,
     timeout_s: float,
-    params: Mapping[str, str] | None = None,
-    headers: Mapping[str, str] | None = None,
-) -> Any | None:
+    params: Mapping[str, str] | None,
+    headers: Mapping[str, str] | None,
+) -> httpx.Response | None:
     """GET một URL API cố định; `None` khi 404. Lỗi theo ánh xạ ở đầu module."""
     try:
         response = await http.get(
@@ -150,6 +150,24 @@ async def get_json(
         raise ExternalServiceError(
             f"Nguồn metadata {source} trả lỗi HTTP {status}.", code="METADATA_HTTP_ERROR"
         )
+    return response
+
+
+async def get_json(
+    http: httpx.AsyncClient,
+    url: str,
+    *,
+    source: str,
+    timeout_s: float,
+    params: Mapping[str, str] | None = None,
+    headers: Mapping[str, str] | None = None,
+) -> Any | None:
+    """JSON của một URL API cố định; `None` khi 404."""
+    response = await _fetch(
+        http, url, source=source, timeout_s=timeout_s, params=params, headers=headers
+    )
+    if response is None:
+        return None
     try:
         return response.json()
     except ValueError as exc:
@@ -157,6 +175,22 @@ async def get_json(
             f"Nguồn metadata {source} trả phản hồi không phải JSON.",
             code="METADATA_BAD_RESPONSE",
         ) from exc
+
+
+async def get_bytes(
+    http: httpx.AsyncClient,
+    url: str,
+    *,
+    source: str,
+    timeout_s: float,
+    params: Mapping[str, str] | None = None,
+    headers: Mapping[str, str] | None = None,
+) -> bytes | None:
+    """Thân phản hồi (XML của OpenSearch); `None` khi 404."""
+    response = await _fetch(
+        http, url, source=source, timeout_s=timeout_s, params=params, headers=headers
+    )
+    return None if response is None else response.content
 
 
 def bad_envelope(source: str) -> ExternalServiceError:
