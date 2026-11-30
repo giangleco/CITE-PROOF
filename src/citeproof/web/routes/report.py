@@ -13,6 +13,7 @@ from citeproof.core.settings import Settings
 from citeproof.pipeline.config import RunConfig, provider_changed
 from citeproof.schemas.report import Overview
 from citeproof.services import documents, feedback, report, reverify, sources
+from citeproof.services.report_pdf import render_pdf
 from citeproof.web import labels
 from citeproof.web.deps import (
     AppSettings,
@@ -25,7 +26,7 @@ from citeproof.web.deps import (
     is_htmx,
     rollback_keeping_user,
 )
-from citeproof.web.rendering import render, templates
+from citeproof.web.rendering import render, render_print_html, templates
 
 router = APIRouter()
 
@@ -337,6 +338,21 @@ async def print_export(request: Request, db: Db, current: UserDep, run_id: UUID)
         "pages/report_print.html",
         {"labels": labels, **context},
         headers={"Content-Disposition": "inline"},
+    )
+
+
+@router.get("/runs/{run_id}/report.pdf")
+async def pdf_export(db: Db, current: UserDep, run_id: UUID) -> Response:
+    """PDF dựng từ đúng bản in (`report_print.html`) bằng WeasyPrint (FR-53)."""
+    context = await report.render_print_context(db, user=current.user, run_id=run_id)
+    data = await render_pdf(render_print_html(context, pdf=True))
+    return Response(
+        content=data,
+        media_type="application/pdf",
+        headers={
+            "Content-Disposition": f'attachment; filename="citeproof-{str(run_id)[:8]}.pdf"',
+            "Cache-Control": "no-store",
+        },
     )
 
 
