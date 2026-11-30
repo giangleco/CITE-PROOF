@@ -48,10 +48,16 @@ async def root() -> RedirectResponse:
 
 
 @router.get("/login")
-async def login_page(request: Request, current: MaybeUser, next: str | None = None) -> Response:
+async def login_page(
+    request: Request, current: MaybeUser, next: str | None = None, reset: str | None = None
+) -> Response:
     if current is not None:
         return RedirectResponse(safe_next(next), status_code=303)
-    return render(request, "pages/login.html", {"next": safe_next(next), "email": ""})
+    return render(
+        request,
+        "pages/login.html",
+        {"next": safe_next(next), "email": "", "reset_done": reset == "1"},
+    )
 
 
 @router.post("/login", dependencies=[Csrf])

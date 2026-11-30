@@ -2,7 +2,7 @@
 
 from fastapi import APIRouter
 
-from citeproof.web.routes import account, admin, auth, dev, documents, report, runs
+from citeproof.web.routes import account, admin, auth, dev, documents, password, report, runs
 
 ROUTERS: list[APIRouter] = [
     auth.router,
@@ -11,5 +11,6 @@ ROUTERS: list[APIRouter] = [
     report.router,
     account.router,
     admin.router,
+    password.router,
     dev.router,
 ]
