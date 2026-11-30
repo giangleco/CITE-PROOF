@@ -216,4 +216,14 @@ def warning_text(code: str, detail: Mapping[str, Any]) -> str:
 
 
 def source_name(code: str) -> str:
-    return SOURCES.get(code, code)
+    """Tên hiển thị của nguồn tra cứu; nguồn trong nước kèm host (`dspace:<host>`…)."""
+    if code in SOURCES:
+        return SOURCES[code]
+    kind, _, host = code.partition(":")
+    if kind == "dspace" and host:
+        return f"Kho DSpace {host}"
+    if kind == "opensearch" and host:
+        return f"Kho số {host}"
+    if code == "core":
+        return "CORE"
+    return code

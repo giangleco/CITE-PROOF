@@ -70,3 +70,8 @@ RETRIEVAL_K = 6
 METADATA_RATE_LIMITS: Mapping[str, float] = MappingProxyType(
     {"crossref": 5.0, "openalex": 10.0, "semantic_scholar": 0.3}
 )
+# Nguồn trong nước theo loại (`dspace:<host>`, `opensearch:<host>`, `core`); ghi đè theo tên đầy đủ
+# trong `CITEPROOF_METADATA_RATE_LIMITS`. CORE miễn phí: khoảng 5 request / 10 s.
+VN_SOURCE_RATE_LIMITS: Mapping[str, float] = MappingProxyType(
+    {"dspace": 2.0, "opensearch": 1.0, "core": 0.5}
+)

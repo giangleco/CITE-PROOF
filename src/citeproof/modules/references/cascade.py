@@ -8,6 +8,9 @@ Thứ tự cho một mục:
 4. Chưa có ứng viên được chấp nhận và bài có tiêu đề → tìm Crossref (bibliographic), OpenAlex,
    Semantic Scholar theo thứ tự; dừng ở nguồn đầu tiên có ứng viên được chấp nhận. Không có
    tiêu đề thì không tìm kiếm: truy vấn rỗng không gọi API nào nên không được tính là đã tra.
+5. Nguồn trong nước (chức năng #2: kho DSpace, OpenSearch, CORE) khi gateway có: sau bước 4 nếu
+   tài liệu có chữ tiếng Việt; luận văn không có DOI chỉ tra ở các nguồn này (thay vì
+   `UNSUPPORTED_TYPE`, vì luận văn trong nước hầu như không có trong Crossref/OpenAlex).
 
 `sources_searched` gồm nguồn có ít nhất một lần tra thành công trong mục này (`ok` hoặc
 `not_found`, kể cả lấy từ cache), nên nguồn của bản ghi được chấp nhận luôn có mặt (PRD §4.5.2:
@@ -28,8 +31,9 @@ from uuid import UUID
 from citeproof.core.domain import ParsedReference
 from citeproof.core.enums import ReferenceStatus, RefType, ResolvedBy
 from citeproof.integrations.metadata import SOURCES, LookupOutcome, MetadataGateway, WorkRecord
+from citeproof.integrations.metadata.base import SEARCH_AUTHORS
 from citeproof.modules.references.matcher import BestMatch, MatchResult, pick_best
-from citeproof.modules.references.normalize import normalize_doi, title_norm
+from citeproof.modules.references.normalize import looks_vietnamese, normalize_doi, title_norm
 from citeproof.pipeline.config import RunInfo
 
 DOI_SOURCES: tuple[str, ...] = ("crossref", "openalex")
@@ -133,6 +137,7 @@ class CascadeResolver:
         self._gateway = gateway
         available = set(gateway.sources)
         self._order = tuple(s for s in SOURCES if s in available)
+        self._domestic = tuple(s for s in gateway.sources if s not in SOURCES)
 
     async def resolve(
         self, entry: ReferenceEntryView, prior: CascadeResult | None
@@ -143,9 +148,10 @@ class CascadeResolver:
         has_title = bool(ref.title and title_norm(ref.title))
         if not has_title and doi is None:
             return _fixed(ReferenceStatus.PARSE_FAILED)
-        if doi is None and entry.ref_type in UNSUPPORTED_WITHOUT_DOI:
+        domestic_thesis = doi is None and entry.ref_type is RefType.THESIS and bool(self._domestic)
+        if doi is None and entry.ref_type in UNSUPPORTED_WITHOUT_DOI and not domestic_thesis:
             return _fixed(ReferenceStatus.UNSUPPORTED_TYPE)
-        tally = _SourceTally(self._order)
+        tally = _SourceTally(self._order + self._domestic)
         if doi is not None:
             for source in (s for s in DOI_SOURCES if s in self._order):
                 outcome = await self._gateway.by_doi(source, doi)
@@ -153,8 +159,16 @@ class CascadeResolver:
                 best = pick_best(ref, outcome.records)
                 if best is not None:
                     return _found(best, tally)
-        if has_title:
+        if has_title and not domestic_thesis:
             for source in self._order:
+                outcome = await self._gateway.search(source, ref)
+                tally.add(outcome)
+                best = pick_best(ref, outcome.records)
+                if best is not None:
+                    return _found(best, tally)
+        vietnamese = looks_vietnamese(ref.title, ref.venue, *ref.authors[:SEARCH_AUTHORS])
+        if has_title and self._domestic and (domestic_thesis or vietnamese):
+            for source in self._domestic:
                 outcome = await self._gateway.search(source, ref)
                 tally.add(outcome)
                 best = pick_best(ref, outcome.records)

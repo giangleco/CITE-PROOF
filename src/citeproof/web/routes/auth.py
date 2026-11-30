@@ -6,6 +6,7 @@ from fastapi import APIRouter, Form, Request
 from fastapi.responses import RedirectResponse, Response
 
 from citeproof.core.errors import AuthError, InputError, RateLimitedError
+from citeproof.integrations.metadata.dspace import vn_source_names
 from citeproof.services import auth
 from citeproof.web.deps import (
     SESSION_COOKIE,
@@ -138,6 +139,10 @@ def _embedding_consent(settings: AppSettings) -> dict[str, object]:
         "embedding_enabled": settings.embedding_configured,
         "embedding_provider": settings.embedding_provider_name,
         "embedding_policy_url": settings.embedding_provider_policy_url,
+        "domestic_hosts": [
+            name.partition(":")[2] for name in vn_source_names(settings) if ":" in name
+        ],
+        "domestic_core": "core" in vn_source_names(settings),
     }
 
 

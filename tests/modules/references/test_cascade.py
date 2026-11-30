@@ -292,3 +292,78 @@ async def test_short_title_contained_in_other_work_continues_cascade() -> None:
     assert matching_year.status is ReferenceStatus.METADATA_MISMATCH
     assert matching_year.match is not None
     assert [m.field for m in matching_year.match.mismatches] == ["authors"]
+
+
+# --- Nguồn trong nước (chức năng #2) -----------------------------------------------------------
+
+VN_TITLE = "Nghiên cứu tích hợp đảm bảo tính công bằng cho các mô hình học máy áp dụng AutoML"
+VN = "dspace:repository.vnu.edu.vn"
+
+
+def _vn_record() -> WorkRecord:
+    return WorkRecord(
+        source=VN,
+        source_id="VNU_123/173395",
+        title=VN_TITLE,
+        authors=[WorkAuthor(family="Kiều", given="Thị Nhung")],
+        year=2025,
+    )
+
+
+def _vn_gateway(vn: FakeConnector, **connectors: FakeConnector) -> MetadataGateway:
+    full: dict[str, Any] = {name: connectors.get(name) or FakeConnector(name) for name in SOURCES}
+    full[VN] = vn
+    return MetadataGateway(full, InMemoryMetadataCache(), {}, breaker_threshold=3, sleep=_no_sleep)
+
+
+def _vn_entry(ref_type: RefType = RefType.ARTICLE) -> ReferenceEntryView:
+    parsed = ParsedReference(title=VN_TITLE, authors=["Kiều Thị Nhung"], year=2025)
+    return ReferenceEntryView(
+        id=uuid.uuid4(), raw_text="[1] Kiều…", parsed=parsed, ref_type=ref_type
+    )
+
+
+async def test_vietnamese_reference_falls_back_to_domestic_sources() -> None:
+    vn = FakeConnector(VN, search=[_vn_record()])
+    result = await CascadeResolver(_vn_gateway(vn)).resolve(_vn_entry(), None)
+    assert result.status is ReferenceStatus.MATCHED
+    assert result.record is not None and result.record.source == VN
+    assert result.sources_searched == ("crossref", "openalex", "semantic_scholar", VN)
+
+
+async def test_domestic_sources_only_after_main_cascade_misses() -> None:
+    vn = FakeConnector(VN, search=[_vn_record()])
+    crossref = FakeConnector("crossref", search=[_he()])
+    result = await CascadeResolver(_vn_gateway(vn, crossref=crossref)).resolve(_entry(), None)
+    assert result.status is ReferenceStatus.MATCHED
+    assert vn.calls == []
+
+
+async def test_english_reference_does_not_hit_domestic_sources() -> None:
+    vn = FakeConnector(VN, search=[_vn_record()])
+    result = await CascadeResolver(_vn_gateway(vn)).resolve(_entry(), None)
+    assert result.status is ReferenceStatus.NOT_FOUND_IN_SEARCHED_SOURCES
+    assert vn.calls == []
+
+
+async def test_thesis_without_doi_is_looked_up_in_domestic_sources_only() -> None:
+    vn = FakeConnector(VN, search=[_vn_record()])
+    connectors = {name: FakeConnector(name) for name in SOURCES}
+    result = await CascadeResolver(_vn_gateway(vn, **connectors)).resolve(
+        _vn_entry(RefType.THESIS), None
+    )
+    assert result.status is ReferenceStatus.MATCHED
+    assert all(not c.calls for c in connectors.values())
+    assert result.sources_searched == (VN,)
+
+
+async def test_thesis_without_doi_unsupported_without_domestic_sources() -> None:
+    result = await CascadeResolver(_gateway()).resolve(_vn_entry(RefType.THESIS), None)
+    assert result.status is ReferenceStatus.UNSUPPORTED_TYPE
+
+
+async def test_domestic_source_error_counts_as_failed() -> None:
+    vn = FakeConnector(VN, search=_error())
+    result = await CascadeResolver(_vn_gateway(vn)).resolve(_vn_entry(RefType.THESIS), None)
+    assert result.status is ReferenceStatus.LOOKUP_FAILED
+    assert result.sources_failed == (VN,)

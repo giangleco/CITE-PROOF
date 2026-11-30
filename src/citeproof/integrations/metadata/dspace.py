@@ -20,6 +20,7 @@ from defusedxml import ElementTree as SafeET
 from defusedxml.common import DefusedXmlException
 
 from citeproof.core.domain import ParsedReference
+from citeproof.core.settings import Settings
 from citeproof.integrations.metadata.base import (
     DEFAULT_TIMEOUT_S,
     as_dict,
@@ -43,6 +44,17 @@ def source_name_for(kind: str, base_url: str) -> str:
     """`dspace:<host>` hoặc `opensearch:<host>` cho base URL đã cấu hình."""
     host = (urlsplit(base_url).hostname or base_url).lower()
     return f"{kind}:{host}"
+
+
+def vn_source_names(settings: Settings) -> list[str]:
+    """Tên các nguồn trong nước đang bật, theo thứ tự tra (REST, OpenSearch, CORE)."""
+    if not settings.vn_sources_enabled:
+        return []
+    names = [source_name_for("dspace", url) for url in settings.dspace_rest_urls]
+    names += [source_name_for("opensearch", url) for url in settings.dspace_opensearch_urls]
+    if settings.core_api_key is not None and settings.core_api_key.get_secret_value().strip():
+        names.append("core")
+    return list(dict.fromkeys(names))
 
 
 def vn_author(name: Any) -> WorkAuthor | None:

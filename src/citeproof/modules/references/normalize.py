@@ -93,3 +93,14 @@ def nfc_reference(ref: ParsedReference) -> ParsedReference:
         url=norm(ref.url),
         label=norm(ref.label),
     )
+
+
+# Chữ cái riêng của tiếng Việt (ă â đ ê ô ơ ư và các chữ mang dấu thanh U+1EA0 đến U+1EF9).
+_VIETNAMESE_LETTERS = re.compile("[ăâđêôơưĂÂĐÊÔƠƯ\u1ea0-\u1ef9]")
+
+
+def looks_vietnamese(*texts: str | None) -> bool:
+    """Có văn bản nào chứa chữ cái riêng của tiếng Việt không (tiêu đề, nơi đăng, tác giả)."""
+    return any(
+        text and _VIETNAMESE_LETTERS.search(unicodedata.normalize("NFC", text)) for text in texts
+    )

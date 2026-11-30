@@ -133,3 +133,13 @@ def test_reverify_labels_in_design_md() -> None:
         text = getattr(labels, code)
         assert f"`{code}` {text}" in design, code
         assert not any(word in text.lower() for word in labels.FORBIDDEN_WORDS), code
+
+
+def test_domestic_source_names() -> None:
+    from citeproof.web import labels
+
+    assert labels.source_name("dspace:repository.vnu.edu.vn") == "Kho DSpace repository.vnu.edu.vn"
+    assert labels.source_name("opensearch:digital.lib.ueh.edu.vn") == (
+        "Kho số digital.lib.ueh.edu.vn"
+    )
+    assert labels.source_name("core") == "CORE"
