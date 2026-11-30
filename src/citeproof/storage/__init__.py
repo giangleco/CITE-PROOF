@@ -95,17 +95,25 @@ def make_storage(settings: Settings) -> Storage:
     from citeproof.storage.s3 import S3Storage
 
     assert settings.s3_bucket is not None  # Settings đã kiểm tra
-    kwargs: dict[str, Any] = {
-        "config": Config(
-            retries={"max_attempts": 3, "mode": "standard"},
-            s3={"addressing_style": settings.s3_addressing_style},
-        )
+    config_args: dict[str, Any] = {
+        "retries": {"max_attempts": 3, "mode": "standard"},
+        "s3": {"addressing_style": settings.s3_addressing_style},
+        # Giới hạn ngắn: lệnh S3 chạy trong thread pool mặc định, dùng chung với phân giải DNS
+        # của mọi client httpx; S3 treo không được giữ luồng hàng phút.
+        "connect_timeout": 5,
+        "read_timeout": 30,
     }
+    if settings.s3_endpoint_url:
+        # Máy chủ S3-compatible (MinIO, Ceph, SeaweedFS) đời cũ từ chối checksum CRC32 mà
+        # boto3 ≥ 1.36 gửi mặc định; chỉ tính checksum khi API bắt buộc.
+        config_args["request_checksum_calculation"] = "when_required"
+        config_args["response_checksum_validation"] = "when_required"
+    kwargs: dict[str, Any] = {"config": Config(**config_args)}
     if settings.s3_endpoint_url:
         kwargs["endpoint_url"] = settings.s3_endpoint_url
     if settings.s3_region:
         kwargs["region_name"] = settings.s3_region
-    if settings.s3_access_key_id and settings.s3_secret_access_key is not None:
+    if settings.s3_access_key_id and settings.s3_secret_access_key is not None:  # cả hai hoặc không
         kwargs["aws_access_key_id"] = settings.s3_access_key_id
         kwargs["aws_secret_access_key"] = settings.s3_secret_access_key.get_secret_value()
     client = boto3.client("s3", **kwargs)

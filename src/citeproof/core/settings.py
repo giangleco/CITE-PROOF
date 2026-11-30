@@ -212,6 +212,18 @@ class Settings(BaseSettings):
                 raise ValueError("CITEPROOF_S3_PREFIX không hợp lệ") from exc
         if self.storage_backend == "s3" and not (self.s3_bucket or "").strip():
             raise ValueError("storage_backend=s3 cần CITEPROOF_S3_BUCKET")
+        key_id = self.s3_access_key_id
+        secret = self.s3_secret_access_key
+        given = [key_id is not None, secret is not None]
+        blank = (key_id is not None and not key_id.strip()) or (
+            secret is not None and not secret.get_secret_value().strip()
+        )
+        if any(given) and (not all(given) or blank):
+            # Một nửa khóa sẽ bị bỏ qua và boto3 lặng lẽ dùng danh tính mặc định của máy.
+            raise ValueError(
+                "đặt cả CITEPROOF_S3_ACCESS_KEY_ID lẫn CITEPROOF_S3_SECRET_ACCESS_KEY "
+                "(không rỗng), hoặc bỏ cả hai để dùng IAM role"
+            )
         return self
 
     @model_validator(mode="after")

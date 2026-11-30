@@ -108,3 +108,9 @@ def test_backup_loop_logs_failure_instead_of_hiding_it(services: dict[str, Any])
     assert "BACKUP FAILED" in command
     assert "|| true" not in command
     assert "PGPASSWORD" not in command
+
+
+def test_prod_env_bucket_versioning_advice_keeps_deletion_promise() -> None:
+    text = (ROOT / ".env.production.example").read_text()
+    if "versioning" in text:
+        assert "NoncurrentVersionExpiration" in text

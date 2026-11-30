@@ -125,3 +125,88 @@ async def test_live_bucket_roundtrip() -> None:
     finally:
         await storage.delete_prefix(folder)
     assert await storage.list_children(folder) == []
+
+
+async def test_s3_errors_surface_as_oserror_not_missing(s3_client: Any) -> None:
+    storage = S3Storage(s3_client, "khong-co-bucket")
+    with pytest.raises(OSError) as exc:
+        await storage.get("a/b.bin")
+    assert not isinstance(exc.value, FileNotFoundError)
+    with pytest.raises(OSError):
+        await storage.put("a/b.bin", b"x")
+    with pytest.raises(OSError):
+        await storage.delete_prefix("a")
+
+
+async def test_unreachable_endpoint_is_oserror() -> None:
+    from botocore.config import Config
+
+    client = boto3.client(
+        "s3",
+        endpoint_url="http://127.0.0.1:1",
+        region_name="us-east-1",
+        aws_access_key_id="x",
+        aws_secret_access_key="y",
+        config=Config(connect_timeout=1, retries={"max_attempts": 1}),
+    )
+    with pytest.raises(OSError):
+        await S3Storage(client, "bkt").put("a/b.bin", b"x")
+
+
+class _PartialDeleteClient:
+    """Liệt kê hai khóa; `delete_objects` trả 200 nhưng một khóa bị từ chối."""
+
+    def get_paginator(self, _name: str) -> Any:
+        class _Pages:
+            def paginate(self, **_: Any) -> list[dict[str, Any]]:
+                return [{"Contents": [{"Key": "p/a"}, {"Key": "p/b"}]}]
+
+        return _Pages()
+
+    def delete_objects(self, **_: Any) -> dict[str, Any]:
+        return {"Deleted": [{"Key": "p/a"}], "Errors": [{"Key": "p/b", "Code": "AccessDenied"}]}
+
+
+async def test_delete_prefix_raises_when_some_keys_are_not_deleted() -> None:
+    storage = S3Storage(_PartialDeleteClient(), "bkt")  # type: ignore[arg-type]
+    with pytest.raises(OSError, match="AccessDenied"):
+        await storage.delete_prefix("p")
+
+
+def test_custom_endpoint_relaxes_checksums_and_sets_timeouts(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    fake = _FakeBoto()
+    monkeypatch.setattr(boto3, "client", fake.client)
+    make_storage(_s3_settings(s3_endpoint_url="http://s3:8333"))
+    config = fake.calls[0][1]["config"]
+    assert config.request_checksum_calculation == "when_required"
+    assert config.response_checksum_validation == "when_required"
+    assert config.connect_timeout == 5
+    assert config.read_timeout == 30
+
+
+def test_aws_keeps_default_checksums(monkeypatch: pytest.MonkeyPatch) -> None:
+    fake = _FakeBoto()
+    monkeypatch.setattr(boto3, "client", fake.client)
+    make_storage(_s3_settings())
+    config = fake.calls[0][1]["config"]
+    assert config.request_checksum_calculation is None
+    assert config.connect_timeout == 5
+
+
+@pytest.mark.parametrize(
+    "keys",
+    [
+        {"s3_access_key_id": "AKIA"},
+        {"s3_secret_access_key": "secret"},
+        {"s3_access_key_id": "AKIA", "s3_secret_access_key": ""},
+        {"s3_access_key_id": "  ", "s3_secret_access_key": "secret"},
+    ],
+)
+def test_partial_or_blank_credentials_rejected(keys: dict[str, str]) -> None:
+    with pytest.raises(ValidationError) as exc:
+        _s3_settings(**keys)
+    text = str(exc.value)
+    assert "CITEPROOF_S3_ACCESS_KEY_ID" in text
+    assert "CITEPROOF_S3_SECRET_ACCESS_KEY" in text
