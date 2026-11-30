@@ -193,7 +193,7 @@ class Settings(BaseSettings):
         if self.env != "pilot":
             return self
         problems: list[str] = []
-        missing = sorted(self._env_name(name) for name in self._pilot_missing())
+        missing = sorted(self.env_var_name(name) for name in self._pilot_missing())
         if missing:
             problems.append("thiếu: " + ", ".join(missing))
         placeholders: list[str] = []
@@ -202,7 +202,7 @@ class Settings(BaseSettings):
             if isinstance(value, SecretStr):
                 value = value.get_secret_value()
             if isinstance(value, str) and _PLACEHOLDER in value:
-                placeholders.append(self._env_name(name))
+                placeholders.append(self.env_var_name(name))
         if placeholders:
             problems.append("còn giá trị giữ chỗ CHANGE_ME_ ở: " + ", ".join(sorted(placeholders)))
         if problems:
@@ -222,7 +222,7 @@ class Settings(BaseSettings):
         return missing
 
     @classmethod
-    def _env_name(cls, field_name: str) -> str:
+    def env_var_name(cls, field_name: str) -> str:
         """Tên biến môi trường của field: alias khi có, ngược lại `CITEPROOF_<FIELD>`."""
         alias = cls.model_fields[field_name].validation_alias
         if isinstance(alias, str):

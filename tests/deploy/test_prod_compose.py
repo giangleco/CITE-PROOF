@@ -64,11 +64,19 @@ def test_env_example_lists_every_setting() -> None:
     for name in (".env.example", ".env.production.example"):
         text = (ROOT / name).read_text()
         missing = [
-            f"CITEPROOF_{field.upper()}"
+            Settings.env_var_name(field)
             for field in Settings.model_fields
-            if f"CITEPROOF_{field.upper()}=" not in text
+            if f"{Settings.env_var_name(field)}=" not in text
         ]
         assert not missing, (name, missing)
+
+
+def test_prod_env_example_requires_llm_provider_name_and_policy() -> None:
+    lines = (ROOT / ".env.production.example").read_text().splitlines()
+    for key in ("CITEPROOF_LLM_PROVIDER_NAME", "CITEPROOF_LLM_PROVIDER_POLICY_URL"):
+        values = [line.split("=", 1)[1] for line in lines if line.startswith(f"{key}=")]
+        assert values, key
+        assert values[0].startswith("CHANGE_ME_"), key
 
 
 def test_shell_scripts_parse() -> None:
