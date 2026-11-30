@@ -33,7 +33,8 @@ from tests.pipeline.helpers import NetworkRefusedError, make_test_deps
 
 
 def _settings(tmp_path: Path, **overrides: Any) -> Settings:
-    return Settings(_env_file=None, storage_dir=tmp_path / "storage", **overrides)  # type: ignore[call-arg]
+    values = {"vn_sources_enabled": False, **overrides}
+    return Settings(_env_file=None, storage_dir=tmp_path / "storage", **values)  # type: ignore[call-arg]
 
 
 def _info() -> RunInfo:
