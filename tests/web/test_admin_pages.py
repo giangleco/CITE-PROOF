@@ -61,6 +61,7 @@ async def test_admin_creates_user(
             "email": "Moi@B.vn",
             "display_name": "Người mới",
             "password": NEW_PASSWORD,
+            "password_confirm": NEW_PASSWORD,
             "role": "user",
         },
     )
@@ -79,7 +80,13 @@ async def test_admin_creates_admin_role(
 ) -> None:
     await _admin(client, session_factory)
     token = await page_csrf(client, "/admin/users")
-    data = {"csrf_token": token, "email": "nc@b.vn", "password": NEW_PASSWORD, "role": "admin"}
+    data = {
+        "csrf_token": token,
+        "email": "nc@b.vn",
+        "password": NEW_PASSWORD,
+        "password_confirm": NEW_PASSWORD,
+        "role": "admin",
+    }
     assert (await client.post("/admin/users", data=data)).status_code == 303
     async with session_factory() as s:
         user = (await s.execute(select(User).where(User.email == "nc@b.vn"))).scalar_one()
@@ -93,20 +100,38 @@ async def test_admin_create_user_errors_keep_form_without_password(
     token = await page_csrf(client, "/admin/users")
     duplicate = await client.post(
         "/admin/users",
-        data={"csrf_token": token, "email": "ad@b.vn", "password": NEW_PASSWORD, "role": "user"},
+        data={
+            "csrf_token": token,
+            "email": "ad@b.vn",
+            "password": NEW_PASSWORD,
+            "password_confirm": NEW_PASSWORD,
+            "role": "user",
+        },
     )
     assert duplicate.status_code == 400
     assert "Email này đã có tài khoản." in duplicate.text
     assert NEW_PASSWORD not in duplicate.text
     short = await client.post(
         "/admin/users",
-        data={"csrf_token": token, "email": "x@b.vn", "password": "ngan", "role": "user"},
+        data={
+            "csrf_token": token,
+            "email": "x@b.vn",
+            "password": "ngan",
+            "password_confirm": "ngan",
+            "role": "user",
+        },
     )
     assert short.status_code == 400
     assert 'value="x@b.vn"' in short.text
     bad_role = await client.post(
         "/admin/users",
-        data={"csrf_token": token, "email": "y@b.vn", "password": NEW_PASSWORD, "role": "root"},
+        data={
+            "csrf_token": token,
+            "email": "y@b.vn",
+            "password": NEW_PASSWORD,
+            "password_confirm": NEW_PASSWORD,
+            "role": "root",
+        },
     )
     assert bad_role.status_code == 400
 
@@ -190,3 +215,24 @@ async def test_nav_shows_admin_link_only_for_admin(
     client.cookies.clear()
     await _admin(client, session_factory)
     assert 'href="/admin/users"' in (await client.get("/documents")).text
+
+
+async def test_admin_create_user_requires_matching_confirmation(
+    client: httpx.AsyncClient, session_factory: SessionFactory
+) -> None:
+    await _admin(client, session_factory)
+    token = await page_csrf(client, "/admin/users")
+    response = await client.post(
+        "/admin/users",
+        data={
+            "csrf_token": token,
+            "email": "go-nham@b.vn",
+            "password": NEW_PASSWORD,
+            "password_confirm": NEW_PASSWORD + "x",
+            "role": "user",
+        },
+    )
+    assert response.status_code == 400
+    assert "Hai mật khẩu không khớp." in response.text
+    async with session_factory() as s:
+        assert (await s.execute(select(User).where(User.email == "go-nham@b.vn"))).first() is None

@@ -100,6 +100,7 @@ async def create_user(
     email: Annotated[str, Form()] = "",
     display_name: Annotated[str, Form()] = "",
     password: Annotated[str, Form()] = "",
+    password_confirm: Annotated[str, Form()] = "",
     role: Annotated[str, Form()] = UserRole.USER.value,
 ) -> Response:
     form = {"email": email, "display_name": display_name, "role": role}
@@ -107,6 +108,9 @@ async def create_user(
         chosen = _ROLES.get(role)
         if chosen is None:
             raise InputError("Vai trò không hợp lệ.", code="INVALID_ROLE")
+        # Như CLI hỏi mật khẩu hai lần: gõ nhầm thì người dùng không đăng nhập được.
+        if password != password_confirm:
+            raise InputError("Hai mật khẩu không khớp.", code="PASSWORD_MISMATCH")
         await auth.create_user(
             db, email=email, password=password, display_name=display_name, role=chosen
         )

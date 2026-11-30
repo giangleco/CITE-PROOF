@@ -22,6 +22,10 @@
       <input id="password" name="password" type="password" autocomplete="new-password" minlength="10" required>
     </div>
     <div class="field">
+      <label for="password_confirm">Nhập lại mật khẩu</label>
+      <input id="password_confirm" name="password_confirm" type="password" autocomplete="new-password" minlength="10" required>
+    </div>
+    <div class="field">
       <label for="role">Vai trò</label>
       <select id="role" name="role">
         <option value="user"{% if form.role != 'admin' %} selected{% endif %}>Người dùng</option>
