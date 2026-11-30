@@ -105,3 +105,42 @@ async def test_query_cache_deleted_with_document(
         await s.execute(delete(Document).where(Document.id == doc_id))
         await s.commit()
         assert (await s.execute(select(LLMCacheEntry))).first() is None
+
+
+async def test_fresh_mode_calls_network_and_bypasses_cache() -> None:
+    inner = _Inner()
+    store = InMemoryCacheStore()
+    stale = CachedEmbedder(
+        inner, store, mode=CacheMode.READ_WRITE, dimensions=None, chunk_namespace=None
+    )
+    await stale.embed_query("abc", _ctx())
+
+    class _Newer(_Inner):
+        async def embed(self, texts: Sequence[str]) -> list[list[float]]:
+            self.calls.append(list(texts))
+            return [[9.0] + [0.0] * (EMBEDDING_DIM - 1) for _ in texts]
+
+    newer = _Newer()
+    fresh = CachedEmbedder(
+        newer, store, mode=CacheMode.FRESH, dimensions=None, chunk_namespace=None
+    )
+    vector = await fresh.embed_query("abc", _ctx())
+    assert vector[0] == 9.0
+    assert newer.calls == [["abc"]]
+    again = await stale.embed_query("abc", _ctx())
+    assert again[0] == 3.0  # FRESH không ghi đè cache (như LLMClient)
+
+
+def test_cached_embedder_exposes_endpoint_identity() -> None:
+    class _Named(_Inner):
+        name = "openai_compatible:emb.example"
+
+    embedder = CachedEmbedder(
+        _Named(),
+        InMemoryCacheStore(),
+        mode=CacheMode.READ_WRITE,
+        dimensions=None,
+        chunk_namespace=None,
+    )
+    assert embedder.identity == "openai_compatible:emb.example"
+    assert NoEmbedder().identity is None

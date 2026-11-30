@@ -121,7 +121,8 @@ def _anthropic() -> Settings:
 
 @pytest.mark.parametrize("path", sorted(CONFIGS.glob("*.yaml")), ids=lambda p: p.stem)
 def test_all_benchmark_configs_load_when_llm_configured(path: Path) -> None:
-    load_run_config(_anthropic(), path)
+    settings = _anthropic().model_copy(update={"embedding_base_url": "http://localhost:11434/v1"})
+    load_run_config(settings, path)
 
 
 def test_config_rejects_unpriced_model_when_llm_configured(tmp_path: Path) -> None:
@@ -132,3 +133,18 @@ def test_config_rejects_unpriced_model_when_llm_configured(tmp_path: Path) -> No
     assert info.value.code == "CONFIG_INVALID"
     assert "modelo-sin-gia" in str(info.value)
     load_run_config(Settings(), path)  # chưa cấu hình LLM: không kiểm giá
+
+
+@pytest.mark.parametrize("name", ["v0", "v1", "v2-x1", "v2-x2", "v3"])
+def test_baseline_configs_stay_lexical_with_an_embedder(name: str) -> None:
+    settings = Settings(_env_file=None, embedding_base_url="http://localhost:11434/v1")
+    assert load_run_config(settings, CONFIGS / f"{name}.yaml").retrieval == "lexical"
+
+
+@pytest.mark.parametrize("name", ["v2-x1-hybrid", "v2-x1-vector"])
+def test_vector_configs_need_an_embedder(name: str) -> None:
+    with pytest.raises(InputError) as info:
+        load_run_config(Settings(_env_file=None), CONFIGS / f"{name}.yaml")
+    assert info.value.code == "CONFIG_INVALID"
+    configured = Settings(_env_file=None, embedding_base_url="http://localhost:11434/v1")
+    assert load_run_config(configured, CONFIGS / f"{name}.yaml").embedding_model == "bge-m3"

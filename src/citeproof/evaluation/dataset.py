@@ -183,6 +183,12 @@ def load_run_config(settings: Settings, path: Path) -> RunConfig:
         config = RunConfig.model_validate(merged)
     except (ValueError, ValidationError) as exc:
         raise InputError(f"Cấu hình {path.name} không hợp lệ.", code="CONFIG_INVALID") from exc
+    if config.retrieval != "lexical" and config.embedding_model is None:
+        raise InputError(
+            f"Cấu hình {path.name} dùng retrieval={config.retrieval} nhưng chưa cấu hình "
+            "CITEPROOF_EMBEDDING_BASE_URL.",
+            code="CONFIG_INVALID",
+        )
     if settings.llm_configured:
         missing = sorted({m for m in config.models.values() if m not in settings.llm_prices})
         if missing:

@@ -25,6 +25,7 @@ from citeproof.core.enums import AgentName, LLMTask, StageName, Verifier
 from citeproof.core.errors import LLM_PROVIDER_CHANGED_MESSAGE, ConflictError, NotFoundError
 from citeproof.core.settings import Settings
 from citeproof.db.models import Document, VerificationRun
+from citeproof.integrations.embeddings import embedding_identity
 from citeproof.llm.identity import provider_identity
 
 PROMPT_VERSIONS: Mapping[str, str] = MappingProxyType({task.value: "v1" for task in LLMTask})
@@ -116,6 +117,9 @@ class RunConfig(BaseModel):
     # cho benchmark ablation. Cấu hình cũ không có khóa này là `lexical`.
     retrieval: Literal["lexical", "vector", "hybrid"] = "lexical"
     embedding_model: str | None = None
+    # Định danh endpoint embedding lúc tạo lần chạy (`openai_compatible:<host>`): đổi host thì
+    # lần chạy này không gửi gì tới host mới (người dùng chưa đồng ý với host đó).
+    embedding_provider: str | None = None
     vector_min_similarity: float = 0.0
 
     @model_validator(mode="before")
@@ -184,6 +188,7 @@ class RunConfig(BaseModel):
                 "embedding_model": (
                     settings.embedding_model if settings.embedding_configured else None
                 ),
+                "embedding_provider": embedding_identity(settings),
                 "vector_min_similarity": settings.retrieval_vector_min_similarity,
             }
         )

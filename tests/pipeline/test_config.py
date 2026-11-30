@@ -297,6 +297,7 @@ def test_resolve_hybrid_when_embedding_configured() -> None:
         "bge-m3",
         0.25,
     )
+    assert cfg.embedding_provider == "openai_compatible:localhost:11434"
 
 
 def test_resolve_lexical_without_embedding() -> None:

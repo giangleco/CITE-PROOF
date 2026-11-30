@@ -38,6 +38,7 @@ from citeproof.db.models.agents import AgentRun
 from citeproof.llm.agent_runner import AgentBudget
 from citeproof.llm.context import render_data_block
 from citeproof.llm.tools import SubmitTool, load_tool_catalog
+from citeproof.modules.retrieval.embedding import embedding_matches
 from citeproof.modules.retrieval.pairs import SourceRef
 from citeproof.modules.retrieval.tools import (
     VectorSearch,
@@ -117,13 +118,12 @@ def flagged_error(
 def _vector_search(deps: PipelineDeps, vc: VerificationContext) -> VectorSearch | None:
     """Nhánh vector của `source_search` khi lần chạy hybrid và embedder đúng model (ADR-012)."""
     config = vc.info.config
-    model = config.embedding_model
-    if config.retrieval == "lexical" or model is None or deps.embedder.model != model:
+    if not embedding_matches(config, deps.embedder) or config.embedding_model is None:
         return None
     return VectorSearch(
         embedder=deps.embedder,
         ctx=vc.call_ctx,
-        model=model,
+        model=config.embedding_model,
         min_similarity=config.vector_min_similarity,
     )
 

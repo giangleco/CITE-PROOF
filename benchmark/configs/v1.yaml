@@ -1,5 +1,7 @@
 # V1: W5 on the abstract only.
 variant: V1
+# Cố định lexical: không đổi theo CITEPROOF_EMBEDDING_* của môi trường (ADR-012).
+retrieval: lexical
 cross_lingual: X2
 limits:
   # USD cap per run; benchmark runs state it explicitly (max_claims follows the dataset).

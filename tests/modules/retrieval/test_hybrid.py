@@ -108,11 +108,14 @@ async def _hybrid_setup(
     retrieval: str = "hybrid",
     cross_lingual: str = "X1",
     embedder_model: str = "fake-embed",
+    embedder_name: str = "openai_compatible:emb.test",
+    frozen_provider: str | None = None,
 ) -> tuple[Retriever, uuid.UUID, uuid.UUID]:
     config = RunConfig().model_copy(
         update={
             "retrieval": retrieval,
             "embedding_model": "fake-embed",
+            "embedding_provider": frozen_provider,
             "cross_lingual": cross_lingual,
         }
     )
@@ -121,7 +124,7 @@ async def _hybrid_setup(
     )
     await set_embeddings(session_factory, source_id)
     embedder = CachedEmbedder(
-        ConceptEmbedder(embedder_model),
+        ConceptEmbedder(embedder_model, embedder_name),
         InMemoryCacheStore(),
         mode=CacheMode.READ_WRITE,
         dimensions=None,
@@ -206,3 +209,32 @@ async def test_vector_branch_skipped_when_embedder_model_differs(
     )
     output = await _retrieve(session_factory, retriever, run_id, source_id)
     assert set(output.by_variant) == {"original"}
+
+
+@pytest.mark.db
+async def test_vector_branch_skipped_when_embedding_endpoint_changed(
+    session_factory: SessionFactory, clean_db: None, settings: Settings
+) -> None:
+    retriever, run_id, source_id = await _hybrid_setup(
+        session_factory,
+        settings,
+        claim=("Overall accuracy reaches 95.7%", "en"),
+        embedder_name="openai_compatible:new.host",
+        frozen_provider="openai_compatible:old.host",
+    )
+    output = await _retrieve(session_factory, retriever, run_id, source_id)
+    assert set(output.by_variant) == {"original"}
+
+
+@pytest.mark.db
+async def test_vector_branch_runs_when_endpoint_matches_frozen_identity(
+    session_factory: SessionFactory, clean_db: None, settings: Settings
+) -> None:
+    retriever, run_id, source_id = await _hybrid_setup(
+        session_factory,
+        settings,
+        claim=("Overall accuracy reaches 95.7%", "en"),
+        frozen_provider="openai_compatible:emb.test",
+    )
+    output = await _retrieve(session_factory, retriever, run_id, source_id)
+    assert "original:vec" in output.by_variant

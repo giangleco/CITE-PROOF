@@ -14,11 +14,14 @@ NULL và truy xuất chỉ lexical. `CachedEmbedder` bọc client thật (`integ
 import hashlib
 import unicodedata
 from collections.abc import Sequence
-from typing import Protocol
+from typing import TYPE_CHECKING, Protocol
 from uuid import UUID
 
 from citeproof.llm.cache import CacheEntryMeta, CacheStore, canonical_json
 from citeproof.llm.types import CacheMissError, CacheMode, CallContext
+
+if TYPE_CHECKING:
+    from citeproof.pipeline.config import RunConfig
 
 TASK = "embedding"
 _SCHEMA_VERSION = "1"
@@ -35,6 +38,8 @@ class TextEmbedder(Protocol):
 class Embedder(Protocol):
     # Tên model ghi vào `source_chunks.embedding_model`; None khi không tạo embedding.
     model: str | None
+    # Định danh endpoint (`openai_compatible:<host>`); None khi không rõ hoặc không có.
+    identity: str | None
 
     async def embed(self, texts: Sequence[str]) -> list[list[float]] | None: ...
 
@@ -45,6 +50,7 @@ class NoEmbedder:
     """Không tạo embedding (khi chưa cấu hình `CITEPROOF_EMBEDDING_BASE_URL`)."""
 
     model: str | None = None
+    identity: str | None = None
 
     async def embed(self, texts: Sequence[str]) -> list[list[float]] | None:
         return None
@@ -69,6 +75,7 @@ class CachedEmbedder:
         self._dimensions = dimensions
         self._chunk_namespace = chunk_namespace
         self.model: str | None = inner.model
+        self.identity: str | None = getattr(inner, "name", None)
 
     def _key(self, namespace: str, text: str) -> str:
         payload = {
@@ -94,12 +101,13 @@ class CachedEmbedder:
         self, texts: Sequence[str], namespace: str, document_id: UUID | None
     ) -> list[list[float]]:
         keys = [self._key(namespace, text) for text in texts]
+        if self._mode == CacheMode.FRESH:  # như LLMClient: gọi mạng, không đọc/ghi cache
+            return await self._inner.embed(texts)
         found: dict[str, list[float]] = {}
-        if self._mode != CacheMode.FRESH:
-            for key in dict.fromkeys(keys):
-                entry = await self._store.get(key)
-                if entry is not None:
-                    found[key] = [float(v) for v in entry["vector"]]
+        for key in dict.fromkeys(keys):
+            entry = await self._store.get(key)
+            if entry is not None:
+                found[key] = [float(v) for v in entry["vector"]]
         unique = dict(zip(keys, texts, strict=True))
         missing = [(key, text) for key, text in unique.items() if key not in found]
         if missing and self._mode == CacheMode.REPLAY_ONLY:
@@ -122,3 +130,12 @@ class CachedEmbedder:
     async def embed_query(self, text: str, ctx: CallContext) -> list[float] | None:
         [vector] = await self._cached_many([text], ctx.namespace, ctx.document_id)
         return vector
+
+
+def embedding_matches(config: "RunConfig", embedder: Embedder) -> bool:
+    """Embedder hiện tại dùng được cho lần chạy: đúng model và (khi đã ghi) đúng endpoint."""
+    if config.retrieval == "lexical" or config.embedding_model is None:
+        return False
+    if embedder.model != config.embedding_model:
+        return False
+    return config.embedding_provider is None or embedder.identity == config.embedding_provider

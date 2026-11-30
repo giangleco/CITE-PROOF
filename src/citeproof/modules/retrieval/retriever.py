@@ -21,6 +21,7 @@ from citeproof.core.enums import LLMTask, StageName
 from citeproof.core.errors import CiteProofError, InternalError, LLMOutputError, RetryableError
 from citeproof.db.models import RetrievalResult, SourceChunk
 from citeproof.llm.types import CacheEntryInvalidError, CacheMissError, CallContext
+from citeproof.modules.retrieval.embedding import embedding_matches
 from citeproof.modules.retrieval.fusion import Hit, ScoredChunk, rrf
 from citeproof.modules.retrieval.lexical import LexicalHit, build_tsquery, search_chunks
 from citeproof.modules.retrieval.pairs import ClaimPair
@@ -88,9 +89,8 @@ class Retriever:
     ) -> dict[str, list[float]]:
         """Vector truy vấn cho từng biến thể; {} khi không có embedder đúng model hoặc lỗi."""
         embedder = self._deps.embedder
-        model = info.config.embedding_model
-        if model is None or embedder.model != model:
-            logger.warning("embedding_unavailable", extra={"error_type": "EmbeddingModelMismatch"})
+        if not embedding_matches(info.config, embedder):
+            logger.warning("embedding_unavailable", extra={"error_type": "EmbeddingMismatch"})
             return {}
         vectors: dict[str, list[float]] = {}
         try:

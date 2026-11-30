@@ -1,5 +1,5 @@
 # V2-X1-vector: vector-only retrieval (ablation of docs/13 §B.6), then W5. Same embedder notes
-# as v2-x1-hybrid.yaml.
+# as v2-x1-hybrid.yaml (config error without an embedder).
 variant: V2
 cross_lingual: X1
 retrieval: vector

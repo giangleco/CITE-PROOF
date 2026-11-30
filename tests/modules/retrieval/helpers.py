@@ -157,8 +157,9 @@ def concept_vector(text: str) -> list[float]:
 
 
 class ConceptEmbedder:
-    def __init__(self, model: str = "fake-embed") -> None:
+    def __init__(self, model: str = "fake-embed", name: str = "openai_compatible:emb.test") -> None:
         self.model = model
+        self.name = name
         self.calls: list[list[str]] = []
 
     async def embed(self, texts: Sequence[str]) -> list[list[float]]:
