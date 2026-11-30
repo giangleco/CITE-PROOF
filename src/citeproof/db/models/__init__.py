@@ -7,6 +7,7 @@ from citeproof.db.models.documents import Document
 from citeproof.db.models.feedback import Feedback
 from citeproof.db.models.jobs import Job
 from citeproof.db.models.llm import LLMCacheEntry, LLMCall, MetadataCacheEntry
+from citeproof.db.models.oai import OaiHarvestState, OaiRecord
 from citeproof.db.models.references import ReferenceCheck, ReferenceEntry, Work
 from citeproof.db.models.retrieval import RetrievalResult
 from citeproof.db.models.runs import ClaimVerification, Evidence, VerificationRun
@@ -29,6 +30,8 @@ __all__ = [
     "LLMCall",
     "LoginAttempt",
     "MetadataCacheEntry",
+    "OaiHarvestState",
+    "OaiRecord",
     "PasswordResetToken",
     "ReferenceCheck",
     "ReferenceEntry",

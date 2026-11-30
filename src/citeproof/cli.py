@@ -3,6 +3,8 @@
 - `create-user --email E --name N [--admin]`: tạo tài khoản; mật khẩu nhập ẩn hai lần.
 - `create-invite [--days N]`: in ra một mã mời dùng một lần.
 - `seed-sample --email E`: thêm bài mẫu cho tài khoản (chỉ môi trường local).
+- `harvest-oai [--endpoint URL ...] [--max-pages N]`: thu thập OAI-PMH của tạp chí trong nước
+  vào chỉ mục cục bộ (mặc định `CITEPROOF_OAI_ENDPOINTS`); chạy định kỳ để cập nhật.
 """
 
 import argparse
@@ -11,6 +13,7 @@ import getpass
 import sys
 from collections.abc import Sequence
 
+import httpx
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -20,6 +23,7 @@ from citeproof.core.settings import get_settings
 from citeproof.db.models import User
 from citeproof.db.session import make_engine, make_session_factory
 from citeproof.services import auth
+from citeproof.services.oai_harvest import harvest
 from citeproof.services.sample import seed_sample
 
 
@@ -41,6 +45,9 @@ def _parser() -> argparse.ArgumentParser:
     invite.add_argument("--days", type=int, default=14)
     sample = sub.add_parser("seed-sample", help="Thêm bài mẫu (chỉ local)")
     sample.add_argument("--email", required=True)
+    oai = sub.add_parser("harvest-oai", help="Thu thập OAI-PMH vào chỉ mục cục bộ")
+    oai.add_argument("--endpoint", action="append", default=None)
+    oai.add_argument("--max-pages", type=int, default=None)
     return parser
 
 
@@ -69,6 +76,22 @@ async def run(argv: Sequence[str]) -> int:
                 print(code)
             elif args.command == "seed-sample":
                 return await _seed_sample(session, args.email)
+            elif args.command == "harvest-oai":
+                endpoints = args.endpoint or settings.oai_endpoints
+                async with httpx.AsyncClient() as http:
+                    for endpoint in endpoints:
+                        stats = await harvest(
+                            factory,
+                            http,
+                            endpoint,
+                            delay_s=settings.oai_crawl_delay_seconds,
+                            max_pages=args.max_pages,
+                            contact_email=settings.contact_email,
+                        )
+                        print(
+                            f"{endpoint}: {stats.pages} trang, {stats.upserted} bản ghi, "
+                            f"{stats.deleted} bản ghi bị xóa"
+                        )
     except CiteProofError as exc:
         print(f"Lỗi: {exc}", file=sys.stderr)
         return 1
