@@ -9,7 +9,7 @@
   <form class="form" method="post" action="/runs/{{ view.id }}/cancel">
     {{ csrf(csrf_token) }}
     <h2 id="cancel-title" class="m0">Hủy lần kiểm tra này?</h2>
-    <p class="m0 lede">Các bước đang chạy dừng lại và kết quả dở dang không được lưu. Lần hủy vẫn tính vào hạn mức trong ngày. Bạn có thể kiểm tra lại cả bài sau.</p>
+    <p class="m0 lede">Các bước còn lại không chạy nữa và lần kiểm tra này sẽ không có báo cáo.{% if not view.parent_run_id %} Lần hủy vẫn tính vào hạn mức trong ngày.{% endif %} Bạn có thể kiểm tra lại cả bài sau.</p>
     <div class="dialog-actions">
       <button class="btn ghost" type="button" data-close-dialog>Tiếp tục kiểm tra</button>
       <button class="btn danger" type="submit">Hủy kiểm tra</button>

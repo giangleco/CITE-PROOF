@@ -59,6 +59,9 @@
     {% elif view.status == 'CANCELLED' %}
     <div class="panel side-block">
       <div class="notice">Lần kiểm tra này đã bị hủy.</div>
+      {% if view.parent_run_id %}
+      <a class="btn small primary" href="/runs/{{ view.parent_run_id }}/report">Mở báo cáo của lần kiểm tra trước</a>
+      {% endif %}
       {% if not view.is_sample %}
       <form method="post" action="/documents/{{ view.document_id }}/runs">
         {{ csrf(csrf_token) }}

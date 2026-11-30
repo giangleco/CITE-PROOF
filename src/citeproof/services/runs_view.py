@@ -71,6 +71,8 @@ class RunView:
     finished_at: datetime | None
     config: dict[str, Any]
     is_active: bool
+    # Lần chạy con (kiểm chứng lại một phần): trang tiến độ dẫn về báo cáo của lần chạy cha.
+    parent_run_id: UUID | None = None
 
 
 @dataclass(frozen=True)
@@ -149,6 +151,7 @@ async def get_run_view(session: AsyncSession, *, user: User, run_id: UUID) -> Ru
         finished_at=run.finished_at,
         config=dict(run.config or {}),
         is_active=status in _ACTIVE,
+        parent_run_id=run.parent_run_id,
     )
 
 

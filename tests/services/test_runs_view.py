@@ -204,3 +204,18 @@ async def test_cancel_other_users_run_not_found(
         run_id = await new_run(s, settings, owner)
         with pytest.raises(NotFoundError):
             await runs_view.cancel(s, user=other, run_id=run_id)
+
+
+@pytest.mark.db
+async def test_run_view_exposes_parent_run(
+    session_factory: SessionFactory, clean_db: None, settings: Settings
+) -> None:
+    async with session_factory() as s:
+        user = await new_user(s)
+        parent_id = await new_run(s, settings, user)
+        child_id = await new_run(s, settings, user)
+        await set_run(s, child_id, parent_run_id=parent_id)
+        parent = await runs_view.get_run_view(s, user=user, run_id=parent_id)
+        child = await runs_view.get_run_view(s, user=user, run_id=child_id)
+    assert parent.parent_run_id is None
+    assert child.parent_run_id == parent_id

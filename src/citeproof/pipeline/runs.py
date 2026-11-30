@@ -283,8 +283,10 @@ async def cancel_run(session: AsyncSession, run_id: UUID) -> bool:
     """Hủy run đang QUEUED/RUNNING; trả về True nếu vừa hủy, False nếu run không còn chạy.
 
     Job QUEUED và RUNNING thành CANCELLED và bỏ token `locked_at`: worker đang giữ job mất
-    lease (gia hạn và `fenced_session` đều thất bại), nên stage bị dừng ở nhịp heartbeat kế
-    tiếp và không ghi được kết quả. Khóa run trước job như mọi thay đổi khác.
+    lease (gia hạn và `fenced_session` sau đó đều thất bại), nên stage bị dừng ở nhịp heartbeat
+    kế tiếp, tối đa `job_heartbeat_seconds`. Một lần ghi đã qua kiểm tra rào ngay trước lúc hủy
+    vẫn có thể commit (khóa `FOR KEY SHARE` không chặn UPDATE này), nhưng `complete_stage` bỏ
+    kết quả của stage và run giữ CANCELLED. Khóa run trước job như mọi thay đổi khác.
     """
     run = await _lock_run(session, run_id)
     if run is None or run.status not in _ACTIVE:

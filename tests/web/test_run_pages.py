@@ -206,3 +206,39 @@ async def test_cancelled_run_offers_full_rerun(
     html = (await client.get(f"/runs/{run_id}")).text
     assert f'action="/documents/{document_id}/runs"' in html
     assert "Kiểm tra lại cả bài" in html
+
+
+@pytest.mark.db
+async def test_cancelled_child_run_links_back_to_parent_report(
+    client: httpx.AsyncClient, session_factory: SessionFactory, web_settings: Settings
+) -> None:
+    await login(client, session_factory)
+    async with session_factory() as s:
+        parent_id = await _run_for(s, web_settings)
+        await set_run(s, parent_id, status=RunStatus.COMPLETED)  # type: ignore[arg-type]
+        child_id = await _run_for(s, web_settings)
+        await set_run(
+            s,
+            child_id,
+            parent_run_id=parent_id,
+            status=RunStatus.CANCELLED,  # type: ignore[arg-type]
+        )
+    html = (await client.get(f"/runs/{child_id}")).text
+    assert f'href="/runs/{parent_id}/report"' in html
+
+
+@pytest.mark.db
+async def test_cancel_dialog_mentions_quota_only_for_full_runs(
+    client: httpx.AsyncClient, session_factory: SessionFactory, web_settings: Settings
+) -> None:
+    await login(client, session_factory)
+    async with session_factory() as s:
+        parent_id = await _run_for(s, web_settings)
+        child_id = await _run_for(s, web_settings)
+        await set_run(s, child_id, parent_run_id=parent_id)
+    quota = "Lần hủy vẫn tính vào hạn mức trong ngày."
+    assert quota in (await client.get(f"/runs/{parent_id}")).text
+    child_html = (await client.get(f"/runs/{child_id}")).text
+    assert 'id="cancel-dialog"' in child_html
+    assert quota not in child_html
+    assert "kết quả dở dang không được lưu" not in child_html
