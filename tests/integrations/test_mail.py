@@ -63,7 +63,7 @@ class _FakeSmtp:
     def login(self, user: str, password: str) -> None:
         self.calls.append(f"login:{user}:{password}")
 
-    def send_message(self, message: Any) -> None:
+    def send_message(self, message: Any, **_: Any) -> None:
         self.calls.append("send")
         self.sent.append(message)
 
@@ -114,7 +114,7 @@ async def test_smtp_failure_is_logged_without_address(
     monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
 ) -> None:
     class _Broken(_FakeSmtp):
-        def send_message(self, message: Any) -> None:
+        def send_message(self, message: Any, **_: Any) -> None:
             raise smtplib.SMTPRecipientsRefused({MESSAGE.to: (550, b"no")})
 
     monkeypatch.setattr(smtplib, "SMTP", _Broken)
@@ -154,3 +154,29 @@ def test_public_url_prefers_base_url_then_domain() -> None:
         "https://citeproof.example.org"
     )
     assert Settings(_env_file=None).public_url() == "http://localhost:8000"
+
+
+@pytest.mark.parametrize(
+    "address", ["a@b.vn, nan-nhan@x.vn", "a@b.vn\r\nBcc: x@y.vn", "Tên <a@b.vn>", ""]
+)
+async def test_mailers_refuse_anything_but_one_plain_address(
+    fake_smtp: type[_FakeSmtp], tmp_path: Path, address: str
+) -> None:
+    message = MailMessage(to=address, subject="s", text="t")
+    await SmtpMailer(_mail_settings()).send(message)
+    await FileMailer(tmp_path / "mail", sender="no-reply@local").send(message)
+    assert all(not smtp.sent for smtp in fake_smtp.instances)
+    assert not list((tmp_path / "mail").glob("*.eml")) if (tmp_path / "mail").exists() else True
+
+
+async def test_smtp_sends_to_exactly_the_one_recipient(fake_smtp: type[_FakeSmtp]) -> None:
+    calls: list[Any] = []
+
+    class _Recording(_FakeSmtp):
+        def send_message(self, message: Any, from_addr: Any = None, to_addrs: Any = None) -> None:
+            calls.append(to_addrs)
+            super().send_message(message)
+
+    smtplib.SMTP = _Recording  # type: ignore[misc]
+    await SmtpMailer(_mail_settings()).send(MESSAGE)
+    assert calls == [[MESSAGE.to]]

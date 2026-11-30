@@ -8,6 +8,7 @@ dung (chứa token đặt lại); `send` không ném lỗi để route trả l�
 
 import asyncio
 import logging
+import re
 import smtplib
 import ssl
 import uuid
@@ -20,6 +21,15 @@ from typing import Protocol
 from citeproof.core.settings import Settings
 
 logger = logging.getLogger(__name__)
+
+
+# Đúng một hộp thư dạng `cục-bộ@miền`: không khoảng trắng, CR/LF, dấu phẩy, chấm phẩy, ngoặc nhọn
+# hay nháy (một chuỗi như `a@b.vn, c@d.vn` sẽ thành nhiều người nhận, CR/LF thành header mới).
+_ADDRESS = re.compile(r"[^\s@,;<>\"']+@[^\s@,;<>\"']+")
+
+
+def is_single_address(value: str) -> bool:
+    return _ADDRESS.fullmatch(value) is not None
 
 
 @dataclass(frozen=True)
@@ -69,12 +79,15 @@ class SmtpMailer:
                 smtp.starttls(context=context)
             if self._username:
                 smtp.login(self._username, self._password)
-            smtp.send_message(built)
+            smtp.send_message(built, to_addrs=[message.to])
 
     async def send(self, message: MailMessage) -> None:
+        if not is_single_address(message.to):
+            logger.warning("mail_send_failed", extra={"error_type": "InvalidRecipient"})
+            return
         try:
             await asyncio.to_thread(self._send_blocking, message)
-        except (OSError, smtplib.SMTPException) as exc:
+        except Exception as exc:
             logger.warning("mail_send_failed", extra={"error_type": type(exc).__name__})
 
 
@@ -91,9 +104,12 @@ class FileMailer:
         path.write_bytes(bytes(_build(message, self._sender)))
 
     async def send(self, message: MailMessage) -> None:
+        if not is_single_address(message.to):
+            logger.warning("mail_send_failed", extra={"error_type": "InvalidRecipient"})
+            return
         try:
             await asyncio.to_thread(self._write, message)
-        except OSError as exc:
+        except Exception as exc:
             logger.warning("mail_send_failed", extra={"error_type": type(exc).__name__})
 
 

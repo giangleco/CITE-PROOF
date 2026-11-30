@@ -228,3 +228,64 @@ async def test_account_change_password_errors(
     assert mismatch.status_code == 400
     assert "Hai mật khẩu không khớp." in mismatch.text
     assert (await client.post("/account/password", data={"password": NEW})).status_code == 403
+
+
+async def test_forgot_failure_in_background_does_not_change_response(
+    mail_client: httpx.AsyncClient,
+    session_factory: SessionFactory,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from citeproof.services import password as password_service
+
+    await make_account(session_factory)
+    normal = await _forgot(mail_client, "u@b.vn")
+
+    async def broken(*_: object, **__: object) -> None:
+        raise RuntimeError("db down")
+
+    monkeypatch.setattr(password_service, "request_reset", broken)
+    failing = await _forgot(mail_client, "u@b.vn")
+    assert failing.status_code == normal.status_code == 200
+    assert _CSRF_VALUE_RE.sub("", failing.text) == _CSRF_VALUE_RE.sub("", normal.text)
+
+
+async def test_logged_in_user_can_reset_password(
+    mail_settings: Settings, clean_db: None, session_factory: SessionFactory
+) -> None:
+    async with client_for(mail_settings) as c:
+        await login(c, session_factory)
+        response = await _forgot(c, "u@b.vn")
+        assert response.status_code == 200
+        match = _LINK_RE.search(_body(_mails(mail_settings)[0]))
+        assert match
+        path = match.group(1).removeprefix(PUBLIC)
+        page = await c.get(path)
+        token = path.split("token=", 1)[1]
+        done = await c.post(
+            "/password/reset",
+            data={
+                "csrf_token": csrf_token_in(page.text),
+                "token": token,
+                "password": NEW,
+                "password_confirm": NEW,
+            },
+        )
+    assert done.status_code == 303
+    assert done.headers["location"] == "/login?reset=1"
+
+
+async def test_stale_session_cookie_does_not_block_reset(
+    mail_settings: Settings, clean_db: None, session_factory: SessionFactory
+) -> None:
+    async with client_for(mail_settings) as c:
+        await login(c, session_factory)
+        async with session_factory() as s:
+            await s.execute(WebSession.__table__.delete())
+            await s.commit()
+        page = await c.get("/password/forgot")
+        assert page.status_code == 200
+        response = await c.post(
+            "/password/forgot", data={"csrf_token": csrf_token_in(page.text), "email": "u@b.vn"}
+        )
+    assert response.status_code == 200
+    assert len(_mails(mail_settings)) == 1

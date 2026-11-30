@@ -223,3 +223,24 @@ async def test_change_password_too_short(
                 ip="10.0.0.1",
             )
     assert exc.value.code == "PASSWORD_TOO_SHORT"
+
+
+async def test_concurrent_requests_respect_hourly_cap(
+    session_factory: SessionFactory, clean_db: None, settings: Settings
+) -> None:
+    import asyncio
+
+    async with session_factory() as s:
+        await new_user(s)
+
+    async def one() -> bool:
+        async with session_factory() as s:
+            message = await password.request_reset(s, settings, email="u@b.vn")
+            await s.commit()
+            return message is not None
+
+    sent = await asyncio.gather(*(one() for _ in range(8)))
+    async with session_factory() as s:
+        count = await s.scalar(select(func.count()).select_from(PasswordResetToken))
+    assert sum(sent) == 3
+    assert count == 3

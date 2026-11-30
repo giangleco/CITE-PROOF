@@ -20,6 +20,7 @@ from citeproof.core.enums import UserRole
 from citeproof.core.errors import AuthError, InputError, RateLimitedError
 from citeproof.core.settings import Settings
 from citeproof.db.models import Invite, LoginAttempt, User, WebSession
+from citeproof.integrations.mail import is_single_address
 from citeproof.llm.identity import provider_identity
 
 MIN_PASSWORD_LENGTH = 10
@@ -71,7 +72,7 @@ async def create_user(
     role: UserRole = UserRole.USER,
 ) -> User:
     email_norm = normalize_email(email)
-    if "@" not in email_norm or email_norm.startswith("@") or email_norm.endswith("@"):
+    if not is_single_address(email_norm):
         raise InputError("Email không hợp lệ.", code="INVALID_EMAIL")
     _check_password(password)
     exists = await session.scalar(select(User.id).where(User.email == email_norm))

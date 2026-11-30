@@ -87,9 +87,13 @@ async def request_reset(
     Caller trả cùng một câu trả lời trong mọi trường hợp (không lộ email nào có tài khoản).
     """
     email_norm = auth.normalize_email(email)
+    # Khóa dòng người dùng: các yêu cầu đồng thời cho cùng tài khoản xếp hàng, nên phép đếm
+    # hạn mức giờ bên dưới không bị vượt.
     user = (
         await session.execute(
-            select(User).where(User.email == email_norm, User.deleted_at.is_(None))
+            select(User)
+            .where(User.email == email_norm, User.deleted_at.is_(None))
+            .with_for_update()
         )
     ).scalar_one_or_none()
     if user is None:
