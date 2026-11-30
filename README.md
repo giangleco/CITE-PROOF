@@ -46,6 +46,7 @@ echo 'CITEPROOF_ANTHROPIC_API_KEY=sk-ant-...' >> .env
 | OpenAI | `https://api.openai.com/v1` | Cần `CITEPROOF_OPENAI_API_KEY` |
 | Gemini | `https://generativelanguage.googleapis.com/v1beta/openai/` | Cần khóa Gemini; tên model theo Gemini |
 | OpenRouter | `https://openrouter.ai/api/v1` | Tên model dạng `hãng/model` |
+| FPT AI Factory | `https://mkp-api.fptcloud.com/v1` | Cần khóa FPT Marketplace; với `DeepSeek-V4-Flash` đặt `CITEPROOF_OPENAI_STRUCTURED_OUTPUT=none` |
 | Ollama | `http://localhost:11434/v1` | Không cần khóa; giá `[0,0]`. Trong Docker dùng `http://host.docker.internal:11434/v1` (worker đã có `extra_hosts: host.docker.internal:host-gateway`) |
 
 Quy tắc bắt buộc (server từ chối khởi động nếu vi phạm):
