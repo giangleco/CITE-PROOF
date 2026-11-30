@@ -79,3 +79,11 @@ def test_fetcher_refuses_split_woff2_fonts() -> None:
     """WeasyPrint ghép nhầm glyph giữa các file woff2 chia theo unicode-range cùng một họ."""
     with pytest.raises(ValueError):
         StaticOnlyFetcher().fetch(f"{PDF_ORIGIN}/static/fonts/geist-normal-latin.woff2")
+
+
+async def test_render_pdf_refuses_when_queue_is_full(monkeypatch: pytest.MonkeyPatch) -> None:
+    from citeproof.services import report_pdf
+
+    monkeypatch.setattr(report_pdf, "PDF_MAX_PENDING", 0)
+    with pytest.raises(report_pdf.PdfBusyError):
+        await render_pdf("<html><body>x</body></html>")

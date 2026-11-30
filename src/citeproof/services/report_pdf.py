@@ -6,13 +6,16 @@ một origin nội bộ (`PDF_ORIGIN`) và `StaticOnlyFetcher` chỉ trả file 
 (CSS, font). Mọi URL khác (http(s) bên ngoài, `file:`, `data:`, thoát khỏi thư mục) bị từ
 chối: báo cáo chứa URL do người dùng nhập, WeasyPrint không được gọi mạng hay đọc file khác.
 
-Render tốn CPU (vài giây cho báo cáo dài), chạy trong `asyncio.to_thread` với tối đa
-`PDF_CONCURRENCY` bản cùng lúc để không chặn vòng lặp sự kiện của web.
+Render tốn CPU và bộ nhớ (vài giây, vài trăm MB cho báo cáo dài), chạy trong một thread pool
+riêng `PDF_CONCURRENCY` luồng; tối đa `PDF_MAX_PENDING` yêu cầu được nhận (đang render hoặc chờ),
+quá thì `PdfBusyError` (route trả 503) thay vì để yêu cầu xếp hàng vô hạn. Lời gọi bị hủy khi
+chưa tới lượt thì bị bỏ khỏi hàng đợi của pool.
 """
 
 import asyncio
 import logging
 import mimetypes
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from urllib.parse import unquote, urlsplit
 
@@ -25,15 +28,23 @@ STATIC_ROOT = (Path(citeproof.__file__).parent / "web" / "static").resolve()
 # Origin giả chỉ dùng để phân giải `/static/...` trong lúc render; không bao giờ được gọi mạng.
 PDF_ORIGIN = "http://citeproof-pdf.invalid"
 PDF_CONCURRENCY = 2
+# Số yêu cầu PDF tối đa được nhận cùng lúc (đang render + đang chờ một luồng).
+PDF_MAX_PENDING = 4
 _STATIC_PREFIX = "/static/"
 # Font web chia nhỏ theo `unicode-range` (latin / latin-ext / vietnamese cùng một họ): WeasyPrint
 # ghép nhầm glyph giữa các file, chữ tiếng Việt in ra sai. Bản PDF dùng font hệ thống
 # (`report-pdf.css`, DejaVu có trong image); chặn các file này để không bao giờ dùng nhầm.
 _BLOCKED_PREFIX = "fonts/"
-_semaphore: asyncio.Semaphore | None = None
+_executor = ThreadPoolExecutor(max_workers=PDF_CONCURRENCY, thread_name_prefix="pdf")
+_pending = 0
 
-# WeasyPrint ghi cảnh báo kèm URL (có thể là URL người dùng nhập) khi bỏ qua tài nguyên.
+# Thông điệp của WeasyPrint có thể chứa URL (người dùng nhập); `JsonFormatter` chỉ in tên logger
+# với logger bên thứ ba, còn mức ERROR ở đây bớt nhiễu cảnh báo CSS/tài nguyên bị chặn.
 logging.getLogger("weasyprint").setLevel(logging.ERROR)
+
+
+class PdfBusyError(Exception):
+    """Đã đủ `PDF_MAX_PENDING` yêu cầu PDF đang xử lý; thử lại sau."""
 
 
 class StaticOnlyFetcher(URLFetcher):  # type: ignore[misc]  # weasyprint không có kiểu
@@ -66,9 +77,12 @@ def _render(html: str) -> bytes:
 
 
 async def render_pdf(html: str) -> bytes:
-    """PDF của `html` (bản in); tối đa `PDF_CONCURRENCY` lần render cùng lúc."""
-    global _semaphore
-    if _semaphore is None:
-        _semaphore = asyncio.Semaphore(PDF_CONCURRENCY)
-    async with _semaphore:
-        return await asyncio.to_thread(_render, html)
+    """PDF của `html` (bản in); `PdfBusyError` khi đã có `PDF_MAX_PENDING` yêu cầu."""
+    global _pending
+    if _pending >= PDF_MAX_PENDING:
+        raise PdfBusyError()
+    _pending += 1
+    try:
+        return await asyncio.get_running_loop().run_in_executor(_executor, _render, html)
+    finally:
+        _pending -= 1

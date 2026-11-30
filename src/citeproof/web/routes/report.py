@@ -13,7 +13,7 @@ from citeproof.core.settings import Settings
 from citeproof.pipeline.config import RunConfig, provider_changed
 from citeproof.schemas.report import Overview
 from citeproof.services import documents, feedback, report, reverify, sources
-from citeproof.services.report_pdf import render_pdf
+from citeproof.services.report_pdf import PdfBusyError, render_pdf
 from citeproof.web import labels
 from citeproof.web.deps import (
     AppSettings,
@@ -345,7 +345,18 @@ async def print_export(request: Request, db: Db, current: UserDep, run_id: UUID)
 async def pdf_export(db: Db, current: UserDep, run_id: UUID) -> Response:
     """PDF dựng từ đúng bản in (`report_print.html`) bằng WeasyPrint (FR-53)."""
     context = await report.render_print_context(db, user=current.user, run_id=run_id)
-    data = await render_pdf(render_print_html(context, pdf=True))
+    html = render_print_html(context, pdf=True)
+    # Trả kết nối DB về pool trước khi render (vài giây): yêu cầu PDF không giữ pool.
+    await db.commit()
+    try:
+        data = await render_pdf(html)
+    except PdfBusyError:
+        return Response(
+            content="Máy chủ đang tạo nhiều bản PDF. Thử lại sau ít phút.",
+            status_code=503,
+            media_type="text/plain; charset=utf-8",
+            headers={"Retry-After": "30", "Cache-Control": "no-store"},
+        )
     return Response(
         content=data,
         media_type="application/pdf",
