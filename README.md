@@ -103,6 +103,33 @@ make eval-replay   # phát lại cache đó, không gọi LLM
 
 Bộ đánh giá chạy trên provider đang cấu hình. Để phát lại cache của provider khác mà không cần cấu hình nó (chỉ ở chế độ replay): `uv run python -m citeproof.evaluation run --dataset tests/fixtures/eval/mini.jsonl --config benchmark/configs/v2-x2.yaml --mode replay --provider-identity openai_compatible:<host>[:port]`.
 
+## REST API
+
+API JSON tại `/api/v1`, song song với giao diện web. Schema OpenAPI: `/api/v1/openapi.json`.
+
+- **Xác thực:** tạo token ở trang Tài khoản → mục "Token API" (chỉ hiện một lần), rồi gửi
+  `Authorization: Bearer cp_…`. Frontend cùng domain có thể dùng cookie phiên; khi đó các request
+  thay đổi dữ liệu phải gửi header `X-CSRF-Token`. Đổi/đặt lại mật khẩu thu hồi mọi token.
+- **Lỗi:** `{"error": {"code": "...", "message": "...", "details": {}}}` (401 `UNAUTHENTICATED`,
+  403 `CONSENT_REQUIRED`/`CSRF_FAILED`, 404 `NOT_FOUND`, 409, 413 `FILE_TOO_LARGE`, 429
+  `QUOTA_EXCEEDED`). Tài nguyên của người khác luôn là 404.
+- **Đọc:** `GET /me`, `GET /documents?limit=&cursor=`, `GET /documents/{id}`, `GET /runs/{id}`,
+  `GET /runs/{id}/references`, `GET /runs/{id}/claims`, `GET /runs/{id}/claims/{cv_id}`,
+  `GET /runs/{id}/missing-sources`, `GET /runs/{id}/report?format=md|html|pdf`.
+- **Ghi:** `POST /me/consent`, `DELETE /me`, `POST /documents` (multipart `file`),
+  `POST /documents/text` (JSON), `DELETE /documents/{id}`, `POST /documents/{id}/runs`,
+  `POST /runs/{id}/cancel|resume|reverify|retry-lookups`,
+  `POST /runs/{id}/reference-entries/{ref_id}/source-file`,
+  `POST /claim-verifications/{id}/feedback`. Thao tác gửi việc cho LLM cần đã đồng ý dữ liệu.
+
+```bash
+TOKEN=cp_xxx
+curl -s -H "Authorization: Bearer $TOKEN" -F file=@bai.pdf http://localhost:8000/api/v1/documents
+curl -s -H "Authorization: Bearer $TOKEN" http://localhost:8000/api/v1/runs/<run_id>
+curl -s -H "Authorization: Bearer $TOKEN" \
+  "http://localhost:8000/api/v1/runs/<run_id>/report?format=pdf" -o bao-cao.pdf
+```
+
 ## Phát triển
 
 ```bash
