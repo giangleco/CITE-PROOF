@@ -120,6 +120,20 @@ class Settings(BaseSettings):
 
     # Giao diện web (spec web UI §7.10). Các giới hạn [ĐX] chốt sau SPK-05.
     storage_dir: Path = Path("var/storage")
+    # Backend lưu file (T-202): `local` ghi vào `storage_dir`; `s3` dùng bucket S3-compatible
+    # (AWS S3, MinIO, Cloudflare R2). Không đặt khóa truy cập: boto3 dùng chuỗi mặc định
+    # (biến AWS_*, IAM role của máy chủ).
+    storage_backend: Literal["local", "s3"] = "local"
+    s3_bucket: str | None = None
+    # Tiền tố khóa trong bucket (ví dụ `pilot`); rỗng: gốc bucket.
+    s3_prefix: str = ""
+    # Endpoint riêng cho MinIO/R2; None: AWS S3 theo `s3_region`.
+    s3_endpoint_url: str | None = None
+    s3_region: str | None = None
+    s3_access_key_id: str | None = None
+    s3_secret_access_key: SecretStr | None = None
+    # MinIO thường cần `path`; AWS và R2 dùng `auto`/`virtual`.
+    s3_addressing_style: Literal["auto", "path", "virtual"] = "auto"
     max_upload_bytes: int = 26_214_400
     max_text_chars: int = 50_000
     max_reference_chars: int = 20_000
@@ -185,6 +199,19 @@ class Settings(BaseSettings):
         if self.llm_provider == "anthropic" and self.llm_configured:
             self._require_tasks()
             self._require_prices()
+        return self
+
+    @model_validator(mode="after")
+    def _storage_backend_complete(self) -> Self:
+        from citeproof.storage import validate_key  # storage nhập settings: tránh vòng import
+
+        if self.s3_prefix:
+            try:
+                validate_key(self.s3_prefix)
+            except ValueError as exc:
+                raise ValueError("CITEPROOF_S3_PREFIX không hợp lệ") from exc
+        if self.storage_backend == "s3" and not (self.s3_bucket or "").strip():
+            raise ValueError("storage_backend=s3 cần CITEPROOF_S3_BUCKET")
         return self
 
     @model_validator(mode="after")

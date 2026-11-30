@@ -1,4 +1,4 @@
-"""Lưu file theo khóa (T-202, phần local).
+"""Lưu file theo khóa (T-202): backend local hoặc S3-compatible (`citeproof.storage.s3`).
 
 Khóa luôn do hệ thống tạo từ UUID (`document_prefix`), không bao giờ từ tên file
 của người dùng; `validate_key` chặn mọi khóa có thể thoát khỏi thư mục gốc.
@@ -9,7 +9,7 @@ import os
 import re
 import shutil
 from pathlib import Path
-from typing import Protocol
+from typing import Any, Protocol
 from uuid import UUID, uuid4
 
 from citeproof.core.settings import Settings
@@ -86,4 +86,27 @@ class LocalStorage:
 
 
 def make_storage(settings: Settings) -> Storage:
-    return LocalStorage(settings.storage_dir)
+    """Backend theo `storage_backend`; S3 dựng client boto3 với retry chuẩn (3 lần)."""
+    if settings.storage_backend != "s3":
+        return LocalStorage(settings.storage_dir)
+    import boto3
+    from botocore.config import Config
+
+    from citeproof.storage.s3 import S3Storage
+
+    assert settings.s3_bucket is not None  # Settings đã kiểm tra
+    kwargs: dict[str, Any] = {
+        "config": Config(
+            retries={"max_attempts": 3, "mode": "standard"},
+            s3={"addressing_style": settings.s3_addressing_style},
+        )
+    }
+    if settings.s3_endpoint_url:
+        kwargs["endpoint_url"] = settings.s3_endpoint_url
+    if settings.s3_region:
+        kwargs["region_name"] = settings.s3_region
+    if settings.s3_access_key_id and settings.s3_secret_access_key is not None:
+        kwargs["aws_access_key_id"] = settings.s3_access_key_id
+        kwargs["aws_secret_access_key"] = settings.s3_secret_access_key.get_secret_value()
+    client = boto3.client("s3", **kwargs)
+    return S3Storage(client, settings.s3_bucket, prefix=settings.s3_prefix)

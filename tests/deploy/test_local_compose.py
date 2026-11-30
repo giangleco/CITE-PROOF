@@ -33,3 +33,9 @@ def test_worker_reaches_grobid_by_service_name(services: dict[str, Any]) -> None
 
 def test_worker_can_reach_host_llm(services: dict[str, Any]) -> None:
     assert "host.docker.internal:host-gateway" in services["worker"]["extra_hosts"]
+
+
+def test_s3_server_is_optional_and_local_only(services: dict[str, Any]) -> None:
+    s3 = services["s3"]
+    assert s3["profiles"] == ["s3"]
+    assert all(str(port).startswith("127.0.0.1:") for port in s3["ports"])

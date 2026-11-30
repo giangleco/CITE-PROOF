@@ -64,6 +64,7 @@ markers = [
     "db: needs PostgreSQL",
     "live: calls the configured real LLM provider (needs CITEPROOF_LIVE_LLM=1 and a configured provider)",
     "grobid: calls a live GROBID service (needs CITEPROOF_LIVE_GROBID=1)",
+    "s3: calls a live S3-compatible bucket (needs CITEPROOF_LIVE_S3=1 and CITEPROOF_S3_*)",
 ]
 
 [dependency-groups]
