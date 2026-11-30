@@ -1,7 +1,13 @@
 """Các model ORM; import module model tại đây để đăng ký lên Base.metadata."""
 
 from citeproof.db.models.agents import AgentRun
-from citeproof.db.models.auth import Invite, LoginAttempt, PasswordResetToken, WebSession
+from citeproof.db.models.auth import (
+    ApiToken,
+    Invite,
+    LoginAttempt,
+    PasswordResetToken,
+    WebSession,
+)
 from citeproof.db.models.citations import Citation, CitationLink, Claim
 from citeproof.db.models.documents import Document
 from citeproof.db.models.feedback import Feedback
@@ -17,6 +23,7 @@ from citeproof.db.models.users import User
 
 __all__ = [
     "AgentRun",
+    "ApiToken",
     "Citation",
     "CitationLink",
     "Claim",
