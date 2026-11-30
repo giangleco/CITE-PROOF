@@ -4,6 +4,7 @@ import pytest
 
 from citeproof.core.enums import LLMTask
 from citeproof.core.settings import Settings, get_settings
+from tests.pilot import PILOT_REQUIRED
 
 
 def test_settings_read_prefixed_env(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -76,9 +77,9 @@ def test_get_settings_is_cached() -> None:
 
 def test_secure_cookies_default_by_env() -> None:
     assert Settings(env="local").secure_cookies() is False
-    assert Settings(env="pilot").secure_cookies() is True
+    assert Settings(env="pilot", **PILOT_REQUIRED).secure_cookies() is True
     assert Settings(env="local", cookie_secure=True).secure_cookies() is True
-    assert Settings(env="pilot", cookie_secure=False).secure_cookies() is False
+    assert Settings(env="pilot", cookie_secure=False, **PILOT_REQUIRED).secure_cookies() is False
 
 
 def test_web_settings_defaults() -> None:
