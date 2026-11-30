@@ -8,9 +8,12 @@ Thứ tự cho một mục:
 4. Chưa có ứng viên được chấp nhận và bài có tiêu đề → tìm Crossref (bibliographic), OpenAlex,
    Semantic Scholar theo thứ tự; dừng ở nguồn đầu tiên có ứng viên được chấp nhận. Không có
    tiêu đề thì không tìm kiếm: truy vấn rỗng không gọi API nào nên không được tính là đã tra.
-5. Nguồn trong nước (chức năng #2: kho DSpace, OpenSearch, CORE) khi gateway có: sau bước 4 nếu
-   tài liệu có chữ tiếng Việt; luận văn không có DOI chỉ tra ở các nguồn này (thay vì
-   `UNSUPPORTED_TYPE`, vì luận văn trong nước hầu như không có trong Crossref/OpenAlex).
+5. Nguồn trong nước (chức năng #2: chỉ mục OAI, kho DSpace, OpenSearch, CORE) khi gateway có:
+   sau bước 4 nếu tài liệu có chữ riêng của tiếng Việt; luận văn tiếng Việt không có DOI (hoặc
+   ghi "luận văn"/"luận án") chỉ tra ở các nguồn này và, nếu không khớp, vẫn là
+   `UNSUPPORTED_TYPE` như trước. Bản ghi trong nước không có DOI nên chỉ được nhận khi họ tác
+   giả đầu khớp và năm lệch không quá 1 (khi bài có các trường đó): tiêu đề luận văn cùng chủ đề
+   thường gần trùng nhau.
 
 `sources_searched` gồm nguồn có ít nhất một lần tra thành công trong mục này (`ok` hoặc
 `not_found`, kể cả lấy từ cache), nên nguồn của bản ghi được chấp nhận luôn có mặt (PRD §4.5.2:
@@ -23,6 +26,7 @@ Lỗi của nguồn đã thành kết quả `error` trong gateway; lỗi khác (
 lan ra ngoài để stage lỗi.
 """
 
+import re
 from collections.abc import Iterable
 from dataclasses import dataclass
 from typing import Protocol
@@ -32,8 +36,14 @@ from citeproof.core.domain import ParsedReference
 from citeproof.core.enums import ReferenceStatus, RefType, ResolvedBy
 from citeproof.integrations.metadata import SOURCES, LookupOutcome, MetadataGateway, WorkRecord
 from citeproof.integrations.metadata.base import SEARCH_AUTHORS
-from citeproof.modules.references.matcher import BestMatch, MatchResult, pick_best
+from citeproof.modules.references.matcher import (
+    BestMatch,
+    MatchResult,
+    first_author_matches,
+    pick_best,
+)
 from citeproof.modules.references.normalize import looks_vietnamese, normalize_doi, title_norm
+from citeproof.parsing.references import fold
 from citeproof.pipeline.config import RunInfo
 
 DOI_SOURCES: tuple[str, ...] = ("crossref", "openalex")
@@ -148,7 +158,12 @@ class CascadeResolver:
         has_title = bool(ref.title and title_norm(ref.title))
         if not has_title and doi is None:
             return _fixed(ReferenceStatus.PARSE_FAILED)
-        domestic_thesis = doi is None and entry.ref_type is RefType.THESIS and bool(self._domestic)
+        domestic_thesis = (
+            doi is None
+            and entry.ref_type is RefType.THESIS
+            and bool(self._domestic)
+            and _vietnamese_thesis(entry)
+        )
         if doi is None and entry.ref_type in UNSUPPORTED_WITHOUT_DOI and not domestic_thesis:
             return _fixed(ReferenceStatus.UNSUPPORTED_TYPE)
         tally = _SourceTally(self._order + self._domestic)
@@ -172,8 +187,12 @@ class CascadeResolver:
                 outcome = await self._gateway.search(source, ref)
                 tally.add(outcome)
                 best = pick_best(ref, outcome.records)
-                if best is not None:
+                if best is not None and _domestic_match(ref, best.record):
                     return _found(best, tally)
+        if domestic_thesis:
+            # Như trước khi có nguồn trong nước: không có bản ghi đáng tin thì không báo
+            # "không tìm thấy" (dễ hiểu nhầm là luận văn bịa) mà giữ `UNSUPPORTED_TYPE`.
+            return _fixed(ReferenceStatus.UNSUPPORTED_TYPE)
         status = (
             ReferenceStatus.NOT_FOUND_IN_SEARCHED_SOURCES
             if tally.searched
@@ -188,6 +207,24 @@ class CascadeResolver:
             needs_user_review=False,
             close_call=False,
         )
+
+
+_THESIS_WORDS = re.compile(r"\bluan (van|an)\b")
+
+
+def _vietnamese_thesis(entry: ReferenceEntryView) -> bool:
+    ref = entry.parsed
+    if looks_vietnamese(ref.title, ref.venue, *ref.authors[:SEARCH_AUTHORS]):
+        return True
+    return _THESIS_WORDS.search(fold(entry.raw_text)) is not None
+
+
+def _domestic_match(ref: ParsedReference, record: WorkRecord) -> bool:
+    """Bản ghi trong nước (không DOI) chỉ được nhận khi họ tác giả đầu và năm (±1) khớp."""
+    author_known = bool(ref.authors and record.authors)
+    if author_known and not first_author_matches(ref.authors[0], record.authors[0]):
+        return False
+    return ref.year is None or record.year is None or abs(ref.year - record.year) <= 1
 
 
 def _found(best: BestMatch, tally: _SourceTally) -> CascadeResult:

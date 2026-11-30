@@ -324,3 +324,4 @@ async def test_consent_lists_domestic_repositories(
         html = (await other.get("/consent")).text
     assert "kho luận văn và tạp chí trong nước" in html
     assert "repository.vnu.edu.vn" in html
+    assert "Tên bài và năm của tài liệu tham khảo tiếng Việt" in html

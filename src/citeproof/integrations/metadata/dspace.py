@@ -12,6 +12,7 @@ Cả hai chỉ trả metadata (luận văn thường ẩn PDF với người dù
 dạng "Họ, Tên" hoặc theo thứ tự tiếng Việt "Họ Đệm Tên".
 """
 
+import re
 from typing import Any
 from urllib.parse import urlsplit
 from xml.etree.ElementTree import Element
@@ -70,6 +71,14 @@ def vn_author(name: Any) -> WorkAuthor | None:
     return WorkAuthor(family=tokens[0], given=" ".join(tokens[1:]) or None)
 
 
+# Ký tự đặc biệt của cú pháp truy vấn Solr: gửi nguyên văn có thể làm kho trả lỗi 400/500.
+_SOLR_SPECIAL = re.compile(r'[+\-&|!(){}\[\]^"~*?:\\/]')
+
+
+def solr_safe(query: str) -> str:
+    return " ".join(_SOLR_SPECIAL.sub(" ", query).split())
+
+
 def _year(value: str | None) -> int | None:
     if not value or len(value) < 4 or not value[:4].isdigit():
         return None
@@ -104,6 +113,7 @@ class DSpaceRestConnector:
         return await self._search(query, year=year, limit=limit)
 
     async def _search(self, query: str, *, year: int | None, limit: int) -> list[WorkRecord]:
+        query = solr_safe(query)
         if not query:
             return []
         params = {"query": query, "dsoType": "ITEM", "size": str(limit)}
@@ -186,6 +196,7 @@ class DSpaceOpenSearchConnector:
         return await self._search(query, limit=limit)
 
     async def _search(self, query: str, *, limit: int) -> list[WorkRecord]:
+        query = solr_safe(query)
         if not query:
             return []
         body = await get_bytes(

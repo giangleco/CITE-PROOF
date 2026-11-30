@@ -95,8 +95,9 @@ def nfc_reference(ref: ParsedReference) -> ParsedReference:
     )
 
 
-# Chữ cái riêng của tiếng Việt (ă â đ ê ô ơ ư và các chữ mang dấu thanh U+1EA0 đến U+1EF9).
-_VIETNAMESE_LETTERS = re.compile("[ăâđêôơưĂÂĐÊÔƠƯ\u1ea0-\u1ef9]")
+# Chữ chỉ tiếng Việt dùng: ơ, ư và các chữ mang dấu thanh U+1EA0 đến U+1EF9. Không tính ă â đ ê ô
+# vì tiếng Pháp, Bồ Đào Nha, Romania, Croatia cũng có ("forêt", "Analiză", "Đorđević").
+_VIETNAMESE_LETTERS = re.compile("[ơưƠƯ\u1ea0-\u1ef9]")
 
 
 def looks_vietnamese(*texts: str | None) -> bool:

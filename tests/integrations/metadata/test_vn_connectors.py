@@ -144,7 +144,7 @@ async def test_core_parses_results_and_skips_untitled() -> None:
     assert record.title == "Ứng dụng học máy trong dự báo phụ tải điện"
     assert [(a.family, a.given) for a in record.authors] == [
         ("Nguyễn", "Văn An"),
-        ("Trần", "Thị Bình"),
+        ("Bình", "Trần Thị"),
     ]
     assert record.year == 2021 and record.language == "vi"
 
@@ -174,3 +174,17 @@ async def test_dspace_bad_envelope_is_error() -> None:
 async def test_dspace_404_is_not_found() -> None:
     api = FakeApi(lambda request: httpx.Response(404))
     assert await DSpaceRestConnector(api.client(), VNU).search(REF) == []
+
+
+async def test_dspace_query_strips_solr_metacharacters() -> None:
+    api = FakeApi(lambda request: json_response(load_fixture("dspace_vnu_search")))
+    ref = ParsedReference(title='Học máy: "mô hình" (AutoML) - so sánh [2024]? A/B', year=None)
+    await DSpaceRestConnector(api.client(), VNU).search(ref)
+    assert _query(api.requests[0])["query"] == ["Học máy mô hình AutoML so sánh 2024 A B"]
+
+
+async def test_core_authors_use_family_last_without_comma() -> None:
+    payload = {"results": [{"id": 1, "title": "X", "authors": [{"name": "John Smith"}]}]}
+    api = FakeApi(lambda request: json_response(payload))
+    [record] = await CoreConnector(api.client(), api_key="k").search(REF)
+    assert (record.authors[0].family, record.authors[0].given) == ("Smith", "John")

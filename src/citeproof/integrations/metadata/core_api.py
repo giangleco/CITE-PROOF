@@ -14,6 +14,7 @@ from citeproof.integrations.metadata.base import (
     as_list,
     as_str,
     as_year,
+    author_from_name,
     bad_envelope,
     get_json,
     parse_records,
@@ -22,7 +23,6 @@ from citeproof.integrations.metadata.base import (
     user_agent,
     year_window,
 )
-from citeproof.integrations.metadata.dspace import vn_author
 from citeproof.integrations.metadata.models import WorkRecord
 
 CORE_SEARCH_URL = "https://api.core.ac.uk/v3/search/works"
@@ -87,7 +87,9 @@ def _parse(item: dict[str, Any]) -> WorkRecord | None:
     if not title or identifier is None:
         return None
     authors = [
-        a for a in (vn_author(as_dict(x).get("name")) for x in as_list(item.get("authors"))) if a
+        a
+        for a in (author_from_name(as_dict(x).get("name")) for x in as_list(item.get("authors")))
+        if a
     ]
     language = as_str(as_dict(item.get("language")).get("code"))
     return WorkRecord(

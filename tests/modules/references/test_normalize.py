@@ -99,3 +99,21 @@ def test_nfc_reference_normalises_every_text_field() -> None:
     assert out.authors == ["Nguyễn Văn An"]
     assert out.venue == "Tạp chí Mẫu"
     assert out.year == 2020 and out.label == "1" and out.doi == "10.1/abcd"
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        ("Đặc điểm ngữ âm", True),
+        ("Nghiên cứu mô hình", True),
+        ("Kinh tế học vĩ mô", True),
+        ("La forêt et la ciência", False),
+        ("Analiză statistică", False),
+        ("Đorđević, M.", False),
+        ("Deep residual learning", False),
+    ],
+)
+def test_looks_vietnamese_uses_vietnamese_only_letters(text: str, expected: bool) -> None:
+    from citeproof.modules.references.normalize import looks_vietnamese
+
+    assert looks_vietnamese(text) is expected

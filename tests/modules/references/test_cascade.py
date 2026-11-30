@@ -364,6 +364,60 @@ async def test_thesis_without_doi_unsupported_without_domestic_sources() -> None
 
 async def test_domestic_source_error_counts_as_failed() -> None:
     vn = FakeConnector(VN, search=_error())
-    result = await CascadeResolver(_vn_gateway(vn)).resolve(_vn_entry(RefType.THESIS), None)
-    assert result.status is ReferenceStatus.LOOKUP_FAILED
+    result = await CascadeResolver(_vn_gateway(vn)).resolve(_vn_entry(), None)
     assert result.sources_failed == (VN,)
+
+
+async def test_sibling_thesis_by_other_author_is_not_accepted() -> None:
+    sibling = WorkRecord(
+        source=VN,
+        source_id="VNU_123/9",
+        title=VN_TITLE,
+        authors=[WorkAuthor(family="Lê", given="Văn Bình")],
+        year=2025,
+    )
+    vn = FakeConnector(VN, search=[sibling])
+    result = await CascadeResolver(_vn_gateway(vn)).resolve(_vn_entry(), None)
+    assert result.status is ReferenceStatus.NOT_FOUND_IN_SEARCHED_SOURCES
+    assert result.record is None
+
+
+async def test_domestic_record_years_apart_is_not_accepted() -> None:
+    old = _vn_record().model_copy(update={"year": 2021})
+    vn = FakeConnector(VN, search=[old])
+    result = await CascadeResolver(_vn_gateway(vn)).resolve(_vn_entry(), None)
+    assert result.record is None
+
+
+async def test_english_thesis_without_doi_stays_unsupported() -> None:
+    vn = FakeConnector(VN, search=[])
+    parsed = ParsedReference(title="Deep models for speech", authors=["Smith, J."], year=2019)
+    entry = ReferenceEntryView(
+        id=uuid.uuid4(),
+        raw_text="[1] Smith, J. PhD thesis, MIT.",
+        parsed=parsed,
+        ref_type=RefType.THESIS,
+    )
+    result = await CascadeResolver(_vn_gateway(vn)).resolve(entry, None)
+    assert result.status is ReferenceStatus.UNSUPPORTED_TYPE
+    assert vn.calls == []
+
+
+async def test_vietnamese_thesis_not_found_or_failed_falls_back_to_unsupported() -> None:
+    for vn in (FakeConnector(VN, search=[]), FakeConnector(VN, search=_error())):
+        result = await CascadeResolver(_vn_gateway(vn)).resolve(_vn_entry(RefType.THESIS), None)
+        assert result.status is ReferenceStatus.UNSUPPORTED_TYPE
+        assert vn.calls  # đã tra nguồn trong nước
+
+
+async def test_thesis_marked_luan_van_in_raw_text_uses_domestic_sources() -> None:
+    vn = FakeConnector(VN, search=[])
+    parsed = ParsedReference(title="Mo hinh hoc may cong bang", authors=["Kieu T. N."], year=2025)
+    entry = ReferenceEntryView(
+        id=uuid.uuid4(),
+        raw_text="[1] Kieu T. N. (2025). Mo hinh hoc may cong bang. Luận văn thạc sĩ, ĐHQGHN.",
+        parsed=parsed,
+        ref_type=RefType.THESIS,
+    )
+    await CascadeResolver(_vn_gateway(vn)).resolve(entry, None)
+    assert vn.calls
