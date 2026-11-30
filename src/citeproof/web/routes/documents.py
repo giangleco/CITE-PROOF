@@ -40,10 +40,25 @@ def _status_code(exc: CiteProofError) -> int:
     return 400
 
 
-def _variant(current: CurrentUser, value: str | None) -> Verifier:
-    if current.is_admin and value in {v.value for v in ADMIN_VARIANTS}:
-        return Verifier(value)
-    return documents.DEFAULT_VARIANT
+def _run_options(
+    current: CurrentUser,
+    variant: str | None,
+    cross_lingual: str | None = None,
+    resolver: str | None = None,
+) -> documents.RunOptions:
+    """Tùy chọn của form admin; người dùng thường và giá trị lạ đều về mặc định."""
+    if not current.is_admin:
+        return documents.DEFAULT_OPTIONS
+    chosen = (
+        Verifier(variant)
+        if variant in {v.value for v in ADMIN_VARIANTS}
+        else documents.DEFAULT_VARIANT
+    )
+    return documents.RunOptions(
+        variant=chosen,
+        cross_lingual="X1" if cross_lingual == "X1" else "X2",
+        resolver_enabled=resolver == "on",
+    )
 
 
 def _demo(settings: Settings, delay: str | None, fail_at: str | None) -> DemoConfig | None:
@@ -112,6 +127,8 @@ async def upload_document(
     current: ConsentedUser,
     file: Annotated[UploadFile | None, File()] = None,
     variant: Annotated[str | None, Form()] = None,
+    cross_lingual: Annotated[str | None, Form()] = None,
+    resolver: Annotated[str | None, Form()] = None,
     demo_delay: Annotated[str | None, Form()] = None,
     demo_fail_at: Annotated[str | None, Form()] = None,
 ) -> Response:
@@ -126,7 +143,7 @@ async def upload_document(
             user=current.user,
             filename=file.filename,
             data=data,
-            options=documents.RunOptions(variant=_variant(current, variant)),
+            options=_run_options(current, variant, cross_lingual, resolver),
             demo=_demo(settings, demo_delay, demo_fail_at),
         )
     except (InputError, ConflictError, RateLimitedError) as exc:
@@ -151,6 +168,8 @@ async def submit_text(
     body: Annotated[str, Form()] = "",
     references: Annotated[str, Form()] = "",
     variant: Annotated[str | None, Form()] = None,
+    cross_lingual: Annotated[str | None, Form()] = None,
+    resolver: Annotated[str | None, Form()] = None,
     demo_delay: Annotated[str | None, Form()] = None,
     demo_fail_at: Annotated[str | None, Form()] = None,
 ) -> Response:
@@ -163,7 +182,7 @@ async def submit_text(
             title=title,
             body=body,
             references=references,
-            options=documents.RunOptions(variant=_variant(current, variant)),
+            options=_run_options(current, variant, cross_lingual, resolver),
             demo=_demo(settings, demo_delay, demo_fail_at),
         )
     except (InputError, ConflictError, RateLimitedError) as exc:
@@ -187,6 +206,8 @@ async def rerun(
     current: ConsentedUser,
     document_id: UUID,
     variant: Annotated[str | None, Form()] = None,
+    cross_lingual: Annotated[str | None, Form()] = None,
+    resolver: Annotated[str | None, Form()] = None,
 ) -> Response:
     document = await documents.get_own_document(db, user=current.user, document_id=document_id)
     run_id = await documents.start_run(
@@ -194,7 +215,7 @@ async def rerun(
         settings,
         user=current.user,
         document=document,
-        options=documents.RunOptions(variant=_variant(current, variant)),
+        options=_run_options(current, variant, cross_lingual, resolver),
     )
     await db.commit()
     return RedirectResponse(f"/runs/{run_id}", status_code=303)

@@ -22,7 +22,7 @@ from citeproof.db.models.agents import AgentRun
 from citeproof.llm.providers.scripted import ScriptedProvider
 from citeproof.llm.types import ProviderResponse, TurnResponse
 from citeproof.services import auth, documents
-from citeproof.services.documents import ADMIN_VARIANTS
+from citeproof.services.documents import ADMIN_VARIANTS, RunOptions
 from citeproof.storage import LocalStorage
 from citeproof.web.rendering import templates
 from tests.files import PDF_BYTES
@@ -436,7 +436,7 @@ async def test_admin_can_choose_v4_and_v2a2(
                     user=person,
                     filename="a.pdf",
                     data=PDF_BYTES,
-                    variant=variant,
+                    options=RunOptions(variant=variant),
                 )
                 made[(who, variant)] = run_id
         runs = {r.id: r.config for r in (await s.execute(select(VerificationRun))).scalars()}
