@@ -51,5 +51,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             )
         return JSONResponse(content={"status": "ok", "database": "ok"})
 
+    from citeproof.api.routes import router as api_router
+
+    app.include_router(api_router)
     mount_web(app, resolved)
     return app

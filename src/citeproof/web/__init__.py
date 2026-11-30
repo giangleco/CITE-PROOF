@@ -72,13 +72,19 @@ def _api_code(status: int) -> str:
     )
 
 
-def error_response(request: Request, status: int, message: str | None = None) -> Response:
+def error_response(
+    request: Request, status: int, message: str | None = None, code: str | None = None
+) -> Response:
     title, default = _ERROR_PAGES.get(status, _ERROR_PAGES[500])
     if _is_api(request):
         return JSONResponse(
             status_code=status,
             content={
-                "error": {"code": _api_code(status), "message": message or default, "details": {}}
+                "error": {
+                    "code": code or _api_code(status),
+                    "message": message or default,
+                    "details": {},
+                }
             },
         )
     from citeproof.web.rendering import render
@@ -109,22 +115,28 @@ def _install_handlers(app: FastAPI) -> None:
 
     @app.exception_handler(LoginRequired)
     async def login_required(request: Request, exc: LoginRequired) -> Response:
+        if _is_api(request):  # REST API: JSON 401, không chuyển hướng tới trang đăng nhập
+            return error_response(request, 401, code="UNAUTHENTICATED")
         return _redirect(request, _with_next("/login", request))
 
     @app.exception_handler(ConsentRequired)
     async def consent_required(request: Request, exc: ConsentRequired) -> Response:
+        if _is_api(request):
+            message = "Cần đồng ý điều khoản dữ liệu (POST /api/v1/me/consent)."
+            return error_response(request, 403, message, code="CONSENT_REQUIRED")
         return _redirect(request, _with_next("/consent", request))
 
     @app.exception_handler(CsrfError)
     async def csrf_failed(request: Request, exc: CsrfError) -> Response:
-        return error_response(request, 403)
+        return error_response(request, 403, code="CSRF_FAILED")
 
     @app.exception_handler(CiteProofError)
     async def domain_error(request: Request, exc: CiteProofError) -> Response:
         for cls, status in _STATUS_BY_ERROR:
             if isinstance(exc, cls):
                 message = str(exc) or None if status != 404 else None
-                return error_response(request, status, message)
+                code = exc.code if status != 404 and _is_api(request) else None
+                return error_response(request, status, message, code=code)
         logger.error("unhandled_domain_error", extra={"error_type": type(exc).__name__})
         return error_response(request, 500)
 
