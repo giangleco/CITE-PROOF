@@ -8,14 +8,14 @@ chỉ có tác dụng với admin. Dùng lại đúng service của web.
 from typing import Annotated, Any, Literal
 from uuid import UUID
 
-from fastapi import APIRouter, File, Form, Response, UploadFile
+from fastapi import APIRouter, File, Form, Request, Response, UploadFile
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
 from citeproof.api.deps import ApiConsentedUser, ApiPrincipal, ApiUser
 from citeproof.api.routes.runs import get_run
 from citeproof.core.enums import FeedbackVerdict, Verifier
-from citeproof.core.errors import InputError
+from citeproof.core.errors import AuthError, InputError
 from citeproof.services import deletion, documents, feedback, reverify, runs_view, sources
 from citeproof.services.documents import ADMIN_VARIANTS, DEFAULT_OPTIONS, RunOptions
 from citeproof.web.deps import AppSettings, AppStorage, Db
@@ -66,9 +66,23 @@ def _too_large(exc: InputError) -> JSONResponse | None:
 
 @router.delete("/me", status_code=204)
 async def delete_me(
-    principal: ApiUser, db: Db, storage: AppStorage, payload: PasswordIn
+    request: Request,
+    principal: ApiUser,
+    db: Db,
+    storage: AppStorage,
+    settings: AppSettings,
+    payload: PasswordIn,
 ) -> Response:
-    await deletion.delete_account(db, storage, user=principal.user, password=payload.password)
+    """Xóa tài khoản. Mật khẩu sai → 400 `WRONG_PASSWORD` (không phải 401: token vẫn hợp lệ);
+    lần sai tính vào giới hạn đăng nhập, quá số lần → 429 `RATE_LIMITED`."""
+    ip = request.client.host if request.client else "unknown"
+    try:
+        await deletion.delete_account(
+            db, storage, settings, user=principal.user, password=payload.password, ip=ip
+        )
+    except AuthError as exc:
+        await db.commit()  # ghi lại lần nhập sai
+        raise InputError(str(exc), code=exc.code) from None
     return Response(status_code=204)
 
 
@@ -154,11 +168,13 @@ async def start_run(
     db: Db,
     settings: AppSettings,
     document_id: UUID,
-    payload: RunOptionsIn,
+    payload: RunOptionsIn | None = None,
 ) -> dict[str, str]:
+    """Body tùy chọn: không gửi → tùy chọn mặc định."""
     document = await documents.get_own_document(db, user=principal.user, document_id=document_id)
+    options = _options(principal, payload or RunOptionsIn())
     run_id = await documents.start_run(
-        db, settings, user=principal.user, document=document, options=_options(principal, payload)
+        db, settings, user=principal.user, document=document, options=options
     )
     await db.commit()
     return {"run_id": str(run_id)}

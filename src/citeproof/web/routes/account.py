@@ -127,12 +127,18 @@ async def account_delete(
     db: Db,
     storage: AppStorage,
     current: UserDep,
+    settings: AppSettings,
     password: Annotated[str, Form()] = "",
 ) -> Response:
+    ip = request.client.host if request.client else "unknown"
     try:
-        await deletion.delete_account(db, storage, user=current.user, password=password)
-    except AuthError as exc:
-        return await _account(request, db, current, status=400, extra={"error": str(exc)})
+        await deletion.delete_account(
+            db, storage, settings, user=current.user, password=password, ip=ip
+        )
+    except (AuthError, RateLimitedError) as exc:
+        await db.commit()  # ghi lại lần nhập sai cho giới hạn đăng nhập
+        status = 429 if isinstance(exc, RateLimitedError) else 400
+        return await _account(request, db, current, status=status, extra={"error": str(exc)})
     response = RedirectResponse("/login", status_code=303)
     response.delete_cookie(SESSION_COOKIE, path="/")
     return response

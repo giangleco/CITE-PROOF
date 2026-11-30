@@ -18,8 +18,13 @@ EXEMPT_PREFIXES = ("/static/", "/api/v1/health")
 _PROGRESS_RE = re.compile(r"^/runs/[^/]+/progress$")
 
 
+# Đường tải tệp (web và REST API): giới hạn `upload` chặt hơn.
+_UPLOAD_PATHS = frozenset({"/documents", "/api/v1/documents"})
+_UPLOAD_SUFFIXES = ("/upload", "/source-file")
+
+
 def _bucket(method: str, path: str) -> str:
-    if method == "POST" and (path.endswith("/upload") or path == "/documents"):
+    if method == "POST" and (path in _UPLOAD_PATHS or path.endswith(_UPLOAD_SUFFIXES)):
         return "upload"
     return "all"
 

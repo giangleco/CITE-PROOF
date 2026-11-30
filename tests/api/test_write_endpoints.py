@@ -144,7 +144,8 @@ async def test_delete_document_and_account(
         await client.get(f"/api/v1/documents/{document_id}", headers=headers)
     ).status_code == 404
     wrong = await client.request("DELETE", "/api/v1/me", json={"password": "sai"}, headers=headers)
-    assert wrong.status_code == 401
+    # Sai mật khẩu không phải token hỏng: 400, không phải 401
+    assert wrong.status_code == 400 and wrong.json()["error"]["code"] == "WRONG_PASSWORD"
     gone = await client.request(
         "DELETE", "/api/v1/me", json={"password": PASSWORD}, headers=headers
     )
@@ -164,3 +165,53 @@ async def test_cookie_auth_post_requires_csrf(
     await login(client, session_factory)
     response = await client.post("/api/v1/documents/text", json=TEXT)
     assert response.status_code == 403 and response.json()["error"]["code"] == "CSRF_FAILED"
+
+
+async def test_delete_me_wrong_passwords_hit_login_lockout(
+    client: httpx.AsyncClient, session_factory: SessionFactory, web_settings: Settings
+) -> None:
+    """Token lộ không dùng được để dò mật khẩu: lần sai được tính như đăng nhập sai."""
+    headers = await _bearer(session_factory, web_settings)
+    for _ in range(web_settings.login_max_failures_per_email):
+        wrong = await client.request(
+            "DELETE", "/api/v1/me", json={"password": "sai-roi"}, headers=headers
+        )
+        assert wrong.status_code == 400
+    blocked = await client.request(
+        "DELETE", "/api/v1/me", json={"password": PASSWORD}, headers=headers
+    )
+    assert blocked.status_code == 429 and blocked.json()["error"]["code"] == "RATE_LIMITED"
+    async with session_factory() as s:
+        deleted_at = (
+            await s.execute(select(User.deleted_at).where(User.email == "api@b.vn"))
+        ).scalar_one()
+    assert deleted_at is None
+
+
+async def test_validation_errors_list_fields_without_echoing_input(
+    client: httpx.AsyncClient, session_factory: SessionFactory, web_settings: Settings
+) -> None:
+    headers = await _bearer(session_factory, web_settings)
+    bad = await client.post(
+        "/api/v1/documents/text", json={**TEXT, "cross_lingual": "X9"}, headers=headers
+    )
+    assert bad.status_code == 400
+    error = bad.json()["error"]
+    assert error["code"] == "INVALID_INPUT" and "Quay lại" not in error["message"]
+    assert [e["loc"] for e in error["details"]["errors"]] == [["body", "cross_lingual"]]
+    secret = await client.request(
+        "DELETE", "/api/v1/me", json={"password": ["bí mật"]}, headers=headers
+    )
+    assert secret.status_code == 400 and "bí mật" not in secret.text
+    assert secret.json()["error"]["details"]["errors"][0]["loc"] == ["body", "password"]
+
+
+async def test_start_run_without_body_uses_defaults(
+    client: httpx.AsyncClient, session_factory: SessionFactory, web_settings: Settings
+) -> None:
+    headers = await _bearer(session_factory, web_settings)
+    created = (await client.post("/api/v1/documents/text", json=TEXT, headers=headers)).json()
+    async with session_factory() as s:
+        await set_run(s, uuid.UUID(created["run_id"]), status=RunStatus.COMPLETED)
+    rerun = await client.post(f"/api/v1/documents/{created['document_id']}/runs", headers=headers)
+    assert rerun.status_code == 201 and set(rerun.json()) == {"run_id"}
