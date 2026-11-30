@@ -1,7 +1,22 @@
 {% extends "base.html" %}
+{% from "partials/ui.html" import csrf %}
 {% block title %}{{ heading }} | CiteProof{% endblock %}
 {% block content %}
 {% include "partials/progress.html" %}
+{% if view.is_active %}
+{# Hộp xác nhận nằm ngoài #progress: mảnh tiến độ tự thay mỗi 2 giây sẽ đóng hộp thoại. #}
+<dialog id="cancel-dialog" aria-labelledby="cancel-title">
+  <form class="form" method="post" action="/runs/{{ view.id }}/cancel">
+    {{ csrf(csrf_token) }}
+    <h2 id="cancel-title" class="m0">Hủy lần kiểm tra này?</h2>
+    <p class="m0 lede">Các bước đang chạy dừng lại và kết quả dở dang không được lưu. Lần hủy vẫn tính vào hạn mức trong ngày. Bạn có thể kiểm tra lại cả bài sau.</p>
+    <div class="dialog-actions">
+      <button class="btn ghost" type="button" data-close-dialog>Tiếp tục kiểm tra</button>
+      <button class="btn danger" type="submit">Hủy kiểm tra</button>
+    </div>
+  </form>
+</dialog>
+{% endif %}
 {% if tech %}
 <details class="panel tech mt">
   <summary>Chi tiết kỹ thuật</summary>

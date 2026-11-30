@@ -11,7 +11,7 @@ from citeproof.db.models import User, VerificationRun
 from citeproof.pipeline.stages import StageRegistry
 from tests.pipeline.helpers import drain, pipeline_settings
 from tests.services.helpers import new_run, set_jobs, set_run
-from tests.web.conftest import login, page_csrf
+from tests.web.conftest import login, make_account, page_csrf
 
 SessionFactory = async_sessionmaker[AsyncSession]
 
@@ -115,3 +115,94 @@ async def test_foreign_run_page_404(
     await login(client, session_factory, email="b@b.vn")
     assert (await client.get(f"/runs/{run_id}")).status_code == 404
     assert (await client.get(f"/runs/{run_id}/progress")).status_code == 404
+
+
+@pytest.mark.db
+async def test_cancel_button_only_while_active(
+    client: httpx.AsyncClient, session_factory: SessionFactory, web_settings: Settings
+) -> None:
+    await login(client, session_factory)
+    async with session_factory() as s:
+        run_id = await _run_for(s, web_settings)
+    html = (await client.get(f"/runs/{run_id}")).text
+    assert f'action="/runs/{run_id}/cancel"' in html
+    assert 'data-dialog="cancel-dialog"' in html
+    async with session_factory() as s:
+        await set_run(s, run_id, status=RunStatus.COMPLETED)  # type: ignore[arg-type]
+    html = (await client.get(f"/runs/{run_id}")).text
+    assert f'action="/runs/{run_id}/cancel"' not in html
+    assert 'data-dialog="cancel-dialog"' not in html
+
+
+@pytest.mark.db
+async def test_cancel_post_cancels_and_redirects(
+    client: httpx.AsyncClient, session_factory: SessionFactory, web_settings: Settings
+) -> None:
+    await login(client, session_factory)
+    async with session_factory() as s:
+        run_id = await _run_for(s, web_settings)
+    token = await page_csrf(client, f"/runs/{run_id}")
+    response = await client.post(f"/runs/{run_id}/cancel", data={"csrf_token": token})
+    assert response.status_code == 303
+    assert response.headers["location"] == f"/runs/{run_id}"
+    async with session_factory() as s:
+        run = await s.get(VerificationRun, run_id)
+        assert run is not None and run.status == RunStatus.CANCELLED.value
+    html = (await client.get(f"/runs/{run_id}")).text
+    assert "Đã hủy kiểm tra" in html
+    assert "Lần kiểm tra này đã bị hủy." in html
+    assert '<span class="step-state">Đã hủy</span>' in html
+
+
+@pytest.mark.db
+async def test_cancel_post_requires_csrf(
+    client: httpx.AsyncClient, session_factory: SessionFactory, web_settings: Settings
+) -> None:
+    await login(client, session_factory)
+    async with session_factory() as s:
+        run_id = await _run_for(s, web_settings)
+    assert (await client.post(f"/runs/{run_id}/cancel")).status_code == 403
+
+
+@pytest.mark.db
+async def test_cancel_finished_run_redirects_without_change(
+    client: httpx.AsyncClient, session_factory: SessionFactory, web_settings: Settings
+) -> None:
+    await login(client, session_factory)
+    async with session_factory() as s:
+        run_id = await _run_for(s, web_settings)
+    token = await page_csrf(client, f"/runs/{run_id}")
+    async with session_factory() as s:
+        await set_run(s, run_id, status=RunStatus.COMPLETED)  # type: ignore[arg-type]
+    response = await client.post(f"/runs/{run_id}/cancel", data={"csrf_token": token})
+    assert response.status_code == 303
+    async with session_factory() as s:
+        run = await s.get(VerificationRun, run_id)
+        assert run is not None and run.status == RunStatus.COMPLETED.value
+
+
+@pytest.mark.db
+async def test_cancel_other_users_run_404(
+    client: httpx.AsyncClient, session_factory: SessionFactory, web_settings: Settings
+) -> None:
+    owner = await make_account(session_factory, email="chu@b.vn")
+    async with session_factory() as s:
+        run_id = await new_run(s, web_settings, owner)
+    await login(client, session_factory)
+    token = await page_csrf(client, "/documents")
+    response = await client.post(f"/runs/{run_id}/cancel", data={"csrf_token": token})
+    assert response.status_code == 404
+
+
+@pytest.mark.db
+async def test_cancelled_run_offers_full_rerun(
+    client: httpx.AsyncClient, session_factory: SessionFactory, web_settings: Settings
+) -> None:
+    await login(client, session_factory)
+    async with session_factory() as s:
+        run_id = await _run_for(s, web_settings)
+        await set_run(s, run_id, status=RunStatus.CANCELLED)  # type: ignore[arg-type]
+        document_id = (await s.get(VerificationRun, run_id)).document_id  # type: ignore[union-attr]
+    html = (await client.get(f"/runs/{run_id}")).text
+    assert f'action="/documents/{document_id}/runs"' in html
+    assert "Kiểm tra lại cả bài" in html

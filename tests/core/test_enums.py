@@ -22,7 +22,7 @@ def test_enum_values_follow_decisions() -> None:
 
 def test_enum_check_renders_in_list() -> None:
     ck = enum_check("status", JobStatus)
-    assert "status IN ('QUEUED', 'RUNNING', 'DONE', 'FAILED')" in str(ck.sqltext)
+    assert "status IN ('QUEUED', 'RUNNING', 'DONE', 'FAILED', 'CANCELLED')" in str(ck.sqltext)
     assert ck.name == "status_enum"
 
 
