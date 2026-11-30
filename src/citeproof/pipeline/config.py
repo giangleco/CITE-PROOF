@@ -112,6 +112,11 @@ class RunConfig(BaseModel):
     scope: RunScope | None = None
     # Định danh provider LLM đóng băng (`llm.identity`); None: không gắn provider nào.
     provider: str | None = None
+    # Truy xuất S7 (ADR-012): `hybrid` khi đã cấu hình embedding lúc tạo lần chạy; `vector` chỉ
+    # cho benchmark ablation. Cấu hình cũ không có khóa này là `lexical`.
+    retrieval: Literal["lexical", "vector", "hybrid"] = "lexical"
+    embedding_model: str | None = None
+    vector_min_similarity: float = 0.0
 
     @model_validator(mode="before")
     @classmethod
@@ -175,6 +180,11 @@ class RunConfig(BaseModel):
                 "demo": dict(demo) if demo is not None else None,
                 "scope": scope,
                 "provider": provider_identity(settings),
+                "retrieval": "hybrid" if settings.embedding_configured else "lexical",
+                "embedding_model": (
+                    settings.embedding_model if settings.embedding_configured else None
+                ),
+                "vector_min_similarity": settings.retrieval_vector_min_similarity,
             }
         )
 

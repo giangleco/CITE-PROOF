@@ -277,3 +277,14 @@ async def test_open_deps_evaluation_options(tmp_path: Path) -> None:
         await deps.http.get("https://api.crossref.org/works")
     assert seen == ["api.crossref.org"]
     assert call_context(deps, _info(), StageName.S8).namespace == "eval:mini@abc"
+
+
+async def test_open_deps_builds_cached_embedder_when_configured(tmp_path: Path) -> None:
+    from citeproof.modules.retrieval.embedding import CachedEmbedder
+
+    settings = _settings(tmp_path).model_copy(
+        update={"embedding_base_url": "http://localhost:11434/v1", "embedding_model": "bge-m3"}
+    )
+    async with open_deps(settings, async_sessionmaker()) as deps:
+        assert isinstance(deps.embedder, CachedEmbedder)
+        assert deps.embedder.model == "bge-m3"
