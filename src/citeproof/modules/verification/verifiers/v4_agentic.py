@@ -40,6 +40,7 @@ from citeproof.llm.context import render_data_block
 from citeproof.llm.tools import SubmitTool, load_tool_catalog
 from citeproof.modules.retrieval.pairs import SourceRef
 from citeproof.modules.retrieval.tools import (
+    VectorSearch,
     make_source_tools,
     open_source_session,
     verdict_check,
@@ -113,6 +114,20 @@ def flagged_error(
     return dataclasses.replace(base, outcome=outcome, agent_run_id=agent_run_id)
 
 
+def _vector_search(deps: PipelineDeps, vc: VerificationContext) -> VectorSearch | None:
+    """Nhánh vector của `source_search` khi lần chạy hybrid và embedder đúng model (ADR-012)."""
+    config = vc.info.config
+    model = config.embedding_model
+    if config.retrieval == "lexical" or model is None or deps.embedder.model != model:
+        return None
+    return VectorSearch(
+        embedder=deps.embedder,
+        ctx=vc.call_ctx,
+        model=model,
+        min_similarity=config.vector_min_similarity,
+    )
+
+
 async def investigate(
     deps: PipelineDeps,
     vc: VerificationContext,
@@ -129,7 +144,8 @@ async def investigate(
     ss = await open_source_session(deps.session_factory, source.source_file_id)
     catalog_version = info.config.tool_catalogs[TOOL_CATALOG]
     descriptions = _catalog(catalog_version)
-    tools = make_source_tools(deps.session_factory, ss, descriptions)
+    vector = _vector_search(deps, vc)
+    tools = make_source_tools(deps.session_factory, ss, descriptions, vector=vector)
     submit = SubmitTool(
         name=SUBMIT_NAME,
         description=descriptions[SUBMIT_NAME],

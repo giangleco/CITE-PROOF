@@ -560,3 +560,47 @@ async def test_unparseable_source_yields_no_chunks(
         source = await _source(session_factory, source_id)
         with pytest.raises(FileNotFoundError):
             await storage.get(parsed_source_key(source.storage_key))
+
+
+@pytest.mark.db
+async def test_s6_backfills_null_embeddings_of_already_indexed_file(
+    session_factory: SessionFactory, clean_db: None, settings: Settings
+) -> None:
+    work_id = await _work(session_factory, "Indexed before embeddings")
+    await _cite(session_factory, [work_id])
+    await _open_source(session_factory, settings, work_id, TEXT_SOURCE.encode(), "txt")
+    await _run_s6(session_factory, make_test_deps(settings, session_factory))
+    before = await _chunks(session_factory)
+    assert before and all(c.embedding is None for c in before)
+
+    await _cite(session_factory, [work_id])  # lần chạy mới sau khi bật embedding
+    embedder = FakeEmbedder()
+    deps = dataclasses.replace(make_test_deps(settings, session_factory), embedder=embedder)
+    await _run_s6(session_factory, deps)
+
+    after = await _chunks(session_factory)
+    assert [c.id for c in after] == [c.id for c in before]  # không tạo lại chunk
+    assert embedder.calls == [[c.text for c in after]]
+    assert all(c.embedding_model == "fake-embed-1" and c.embedding is not None for c in after)
+
+
+@pytest.mark.db
+async def test_s6_does_not_reembed_chunks_that_have_vectors(
+    session_factory: SessionFactory, clean_db: None, settings: Settings
+) -> None:
+    work_id = await _work(session_factory, "Embedded once")
+    await _cite(session_factory, [work_id])
+    await _open_source(session_factory, settings, work_id, TEXT_SOURCE.encode(), "txt")
+    first = FakeEmbedder()
+    await _run_s6(
+        session_factory,
+        dataclasses.replace(make_test_deps(settings, session_factory), embedder=first),
+    )
+    await _cite(session_factory, [work_id])
+    second = FakeEmbedder()
+    await _run_s6(
+        session_factory,
+        dataclasses.replace(make_test_deps(settings, session_factory), embedder=second),
+    )
+    assert len(first.calls) == 1
+    assert second.calls == []

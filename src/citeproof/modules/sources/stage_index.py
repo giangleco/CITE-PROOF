@@ -12,6 +12,10 @@ song song tối đa `FILE_CONCURRENCY`:
    chưa có chunk (lần chạy khác có thể vừa ghi xong), rồi chèn. Thử lại sau lỗi giữa chừng hay
    hai lần chạy cùng lúc đều không ghi trùng.
 
+Tệp đã có chunk nhưng còn chunk `embedding IS NULL` (lập chỉ mục trước khi bật embedding) được
+bổ sung vector khi đã cấu hình embedder (ADR-012): chỉ nhúng các chunk thiếu, cập nhật trong giao
+dịch rào lease; chunk đã có vector (kể cả của model khác) giữ nguyên.
+
 Tệp không cho ra chữ nào thì không có chunk (S8 → `SOURCE_PARSE_FAILED`). Lỗi khác (GROBID không
 truy cập được khi còn lượt thử, DB, storage, lỗi lập trình, mất lease) làm stage lỗi. Không log
 nội dung nguồn.
@@ -22,7 +26,7 @@ from collections.abc import Sequence
 from typing import Any
 from uuid import UUID
 
-from sqlalchemy import insert, select
+from sqlalchemy import insert, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from citeproof.core.enums import StageName
@@ -50,19 +54,24 @@ class IndexSourcesStage:
         self._deps = deps
 
     async def run(self, ctx: StageContext) -> StageResult:
+        embeds = self._deps.embedder.model is not None
         async with self._deps.session_factory() as session:
             info = await load_run_info(session, ctx.run_id)
             files = await relevant_source_files(session, info)
             indexed = await _indexed(session, [f.id for f in files])
+            missing_vectors = await _missing_vectors(session, list(indexed)) if embeds else set()
         allow_fallback = ctx.is_last_attempt or self._deps.grobid is None
 
         async def handle(source: SourceFile) -> None:
-            await self._index(ctx, source, allow_fallback=allow_fallback)
+            if source.id in missing_vectors:
+                await self._backfill(ctx, source.id)
+            else:
+                await self._index(ctx, source, allow_fallback=allow_fallback)
 
         report = await process_units(
             files,
             key=lambda source: str(source.id),
-            done_keys={str(source_id) for source_id in indexed},
+            done_keys={str(source_id) for source_id in indexed - missing_vectors},
             handle=handle,
             concurrency=FILE_CONCURRENCY,
         )
@@ -86,12 +95,39 @@ class IndexSourcesStage:
         await self._write(ctx, source.id, chunks, vectors)
 
     async def _embed(self, chunks: Sequence[ChunkDraft]) -> list[list[float]] | None:
-        vectors = await self._deps.embedder.embed([chunk.text for chunk in chunks])
+        return await self._embed_texts([chunk.text for chunk in chunks])
+
+    async def _embed_texts(self, texts: Sequence[str]) -> list[list[float]] | None:
+        vectors = await self._deps.embedder.embed(texts)
         if vectors is None:
             return None
-        if len(vectors) != len(chunks) or any(len(vector) != EMBEDDING_DIM for vector in vectors):
+        if len(vectors) != len(texts) or any(len(vector) != EMBEDDING_DIM for vector in vectors):
             raise InternalError("Embedder trả số vector hoặc số chiều không khớp với các chunk.")
         return vectors
+
+    async def _backfill(self, ctx: StageContext, source_id: UUID) -> None:
+        """Nhúng các chunk còn thiếu vector của một tệp đã lập chỉ mục (ngoài giao dịch)."""
+        async with self._deps.session_factory() as session:
+            rows = (
+                await session.execute(
+                    select(SourceChunk.id, SourceChunk.text)
+                    .where(SourceChunk.source_file_id == source_id, SourceChunk.embedding.is_(None))
+                    .order_by(SourceChunk.chunk_index)
+                )
+            ).all()
+        if not rows:
+            return
+        vectors = await self._embed_texts([row.text for row in rows])
+        if vectors is None:
+            return
+        model = self._deps.embedder.model
+        async with fenced_session(self._deps.session_factory, ctx.lease) as session:
+            for row, vector in zip(rows, vectors, strict=True):
+                await session.execute(
+                    update(SourceChunk)
+                    .where(SourceChunk.id == row.id, SourceChunk.embedding.is_(None))
+                    .values(embedding=vector, embedding_model=model)
+                )
 
     async def _write(
         self,
@@ -144,6 +180,18 @@ async def _indexed(session: AsyncSession, source_ids: list[UUID]) -> set[UUID]:
     rows = await session.execute(
         select(SourceChunk.source_file_id)
         .where(SourceChunk.source_file_id.in_(source_ids))
+        .distinct()
+    )
+    return set(rows.scalars())
+
+
+async def _missing_vectors(session: AsyncSession, source_ids: list[UUID]) -> set[UUID]:
+    """Tệp có ít nhất một chunk chưa có vector."""
+    if not source_ids:
+        return set()
+    rows = await session.execute(
+        select(SourceChunk.source_file_id)
+        .where(SourceChunk.source_file_id.in_(source_ids), SourceChunk.embedding.is_(None))
         .distinct()
     )
     return set(rows.scalars())

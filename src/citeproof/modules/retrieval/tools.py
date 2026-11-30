@@ -7,7 +7,8 @@ thứ tự xuất hiện của mục (preflight F49; phiên ánh xạ `sec_N` �
 
 - `source_outline`: tiêu đề, mức nội dung và các mục (id, tên, trang, số chunk).
 - `source_search`: tìm lexical (`build_tsquery` + `search_chunks`) trong đúng nguồn, k ≤ 8, lọc
-  theo mục; bản xem trước 240 ký tự, không đủ để trích.
+  theo mục; lần chạy hybrid (ADR-012) gộp thêm nhánh vector bằng RRF; bản xem trước 240 ký tự,
+  không đủ để trích.
 - `source_read`: toàn văn 1-3 chunk (kèm lân cận khi `neighbors=1`), khoảng 1 500 token; chỉ
   chunk thực sự được trả mới vào `SourceSession.read`.
 - `verdict_check`: kiểm tra `submit_verdict` (`UNKNOWN_CHUNK_ID`, `CHUNK_NOT_READ`,
@@ -17,6 +18,7 @@ Mọi văn bản nguồn trong kết quả công cụ nằm trong data block kh�
 """
 
 import json
+import logging
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import Any, Literal
@@ -27,15 +29,21 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from citeproof.core.enums import ChunkRegion, ClaimStatus, ContentLevel
-from citeproof.core.errors import InternalError
+from citeproof.core.errors import CiteProofError, InternalError
 from citeproof.db.models import SourceChunk, SourceFile, Work
 from citeproof.llm.context import render_data_block
 from citeproof.llm.tools import Tool, ToolError, ToolResult
+from citeproof.llm.types import CacheEntryInvalidError, CacheMissError, CallContext
+from citeproof.modules.retrieval.embedding import Embedder
+from citeproof.modules.retrieval.fusion import Hit, rrf
 from citeproof.modules.retrieval.lexical import build_tsquery, search_chunks
+from citeproof.modules.retrieval.vector import vector_search
 from citeproof.modules.verification.context import render_chunks
 from citeproof.modules.verification.quotes import locate_quote, unescape_quote
 from citeproof.modules.verification.rules import EVIDENCE_MINIMUM, ChunkInfo
 from citeproof.modules.verification.verdict import Verdict
+
+logger = logging.getLogger(__name__)
 
 __all__ = [
     "PREVIEW_CHARS",
@@ -212,6 +220,16 @@ class SourceOutlineTool:
         return ToolResult(_render("source_outline", payload))
 
 
+@dataclass(frozen=True)
+class VectorSearch:
+    """Nhánh vector của `source_search` cho lần chạy hybrid: embedder đúng model của lần chạy."""
+
+    embedder: Embedder
+    ctx: CallContext
+    model: str
+    min_similarity: float = 0.0
+
+
 class SourceSearchTool:
     name = "source_search"
     input_model: type[BaseModel] = SourceSearchArgs
@@ -221,10 +239,25 @@ class SourceSearchTool:
         session_factory: async_sessionmaker[AsyncSession],
         ss: SourceSession,
         description: str,
+        *,
+        vector: VectorSearch | None = None,
     ) -> None:
         self.description = description
         self._session_factory = session_factory
         self._ss = ss
+        self._vector = vector
+
+    async def _query_vector(self, query: str) -> list[float] | None:
+        """Vector của truy vấn (gọi mạng trước khi mở phiên DB); lỗi mạng → chỉ lexical."""
+        if self._vector is None:
+            return None
+        try:
+            return await self._vector.embedder.embed_query(query, self._vector.ctx)
+        except (InternalError, CacheMissError, CacheEntryInvalidError):
+            raise
+        except CiteProofError as exc:
+            logger.warning("embedding_skipped", extra={"error_type": type(exc).__name__})
+            return None
 
     async def __call__(self, args: BaseModel) -> ToolResult | ToolError:
         assert isinstance(args, SourceSearchArgs)
@@ -239,15 +272,35 @@ class SourceSearchTool:
                     "Use a section_id listed by source_outline, or set section_id to null.",
                 )
         tsquery = build_tsquery(args.query)
-        if tsquery is None:
+        query_vector = await self._query_vector(args.query)
+        if tsquery is None and query_vector is None:
             return ToolError(
                 "QUERY_TOO_SHORT",
                 "The query has no searchable word (only stopwords or one-letter words).",
                 "Use distinctive content words from the claim, in the source's language: "
                 "terms, names, numbers.",
             )
+        lists: dict[str, list[Hit]] = {}
         async with self._session_factory() as session:
-            hits = await search_chunks(session, ss.source_file_id, tsquery, args.k, section=section)
+            if tsquery is not None:
+                lists["lexical"] = list(
+                    await search_chunks(
+                        session, ss.source_file_id, tsquery, args.k, section=section
+                    )
+                )
+            if query_vector is not None and self._vector is not None:
+                lists["vector"] = list(
+                    await vector_search(
+                        session,
+                        ss.source_file_id,
+                        query_vector,
+                        args.k,
+                        model=self._vector.model,
+                        min_similarity=self._vector.min_similarity,
+                        section=section,
+                    )
+                )
+        hits = rrf(lists, limit=args.k)
         results = []
         for hit in hits:
             short = ss.short_id(hit.chunk_id)
@@ -327,11 +380,13 @@ def make_source_tools(
     session_factory: async_sessionmaker[AsyncSession],
     ss: SourceSession,
     descriptions: Mapping[str, str],
+    *,
+    vector: VectorSearch | None = None,
 ) -> list[Tool]:
     """`source_outline`, `source_search`, `source_read` khóa vào `ss.source_file_id`."""
     return [
         SourceOutlineTool(ss, descriptions["source_outline"]),
-        SourceSearchTool(session_factory, ss, descriptions["source_search"]),
+        SourceSearchTool(session_factory, ss, descriptions["source_search"], vector=vector),
         SourceReadTool(ss, descriptions["source_read"]),
     ]
 

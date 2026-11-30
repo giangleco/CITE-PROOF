@@ -118,3 +118,28 @@ async def test_record_consent_stores_provider(
             await s.commit()
             await s.refresh(user)
             assert user.consent_llm_provider == expected
+
+
+def _with_embedding(settings: Settings, host: str = "emb.example") -> Settings:
+    return settings.model_copy(update={"embedding_base_url": f"https://{host}/v1"})
+
+
+def test_enabling_embeddings_requires_new_consent(settings: Settings) -> None:
+    llm = _anthropic(settings)
+    user = _user(llm, auth.consent_provider_value(provider_identity(llm)))
+    assert auth.needs_consent(user, llm) is False
+    assert auth.needs_consent(user, _with_embedding(llm)) is True
+
+
+def test_consent_value_tracks_embedding_host(settings: Settings) -> None:
+    first = _with_embedding(_anthropic(settings), "a.example")
+    assert auth.consent_target(first) == "anthropic|emb:openai_compatible:a.example"
+    user = _user(first, auth.consent_target(first))
+    assert auth.needs_consent(user, first) is False
+    assert auth.needs_consent(user, _with_embedding(_anthropic(settings), "b.example")) is True
+
+
+def test_embedding_without_llm_still_needs_consent(settings: Settings) -> None:
+    only = _with_embedding(_unconfigured(settings))
+    assert auth.consent_target(only) == f"{auth.NO_PROVIDER}|emb:openai_compatible:emb.example"
+    assert auth.needs_consent(_user(only, None), only) is True
