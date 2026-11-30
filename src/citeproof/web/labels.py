@@ -226,4 +226,6 @@ def source_name(code: str) -> str:
         return f"Kho số {host}"
     if code == "core":
         return "CORE"
+    if code == "oai_index":
+        return "Chỉ mục tạp chí trong nước (OAI-PMH)"
     return code

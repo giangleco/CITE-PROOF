@@ -33,6 +33,7 @@ from citeproof.integrations.metadata.core_api import CoreConnector
 from citeproof.integrations.metadata.crossref import CrossrefConnector
 from citeproof.integrations.metadata.dspace import DSpaceOpenSearchConnector, DSpaceRestConnector
 from citeproof.integrations.metadata.models import WorkRecord
+from citeproof.integrations.metadata.oai_index import OaiIndexConnector
 from citeproof.integrations.metadata.openalex import OpenAlexConnector
 from citeproof.integrations.metadata.ratelimit import RateLimiter
 from citeproof.integrations.metadata.semantic_scholar import SemanticScholarConnector
@@ -217,7 +218,7 @@ def make_gateway_factory(
             http, api_key=_secret(settings.semantic_scholar_api_key), timeout_s=timeout_s
         ),
     }
-    connectors.update(_vn_connectors(settings, http, timeout_s))
+    connectors.update(_vn_connectors(settings, http, timeout_s, session_factory))
     limiters = {
         name: RateLimiter(
             settings.metadata_rate_limits.get(name, _default_rate(name)),
@@ -252,13 +253,21 @@ def _default_rate(name: str) -> float:
 
 
 def _vn_connectors(
-    settings: Settings, http: httpx.AsyncClient, timeout_s: float
+    settings: Settings,
+    http: httpx.AsyncClient,
+    timeout_s: float,
+    session_factory: async_sessionmaker[AsyncSession],
 ) -> dict[str, MetadataConnector]:
-    """Nguồn trong nước đang bật (chức năng #2), sau ba nguồn chính trong thứ tự của gateway."""
+    """Nguồn trong nước đang bật (chức năng #2), sau ba nguồn chính trong thứ tự của gateway.
+
+    Chỉ mục OAI cục bộ đứng đầu: không gọi mạng nên tra trước các kho trực tuyến.
+    """
     if not settings.vn_sources_enabled:
         return {}
     email = settings.contact_email
     found: dict[str, MetadataConnector] = {}
+    if settings.oai_endpoints:
+        found["oai_index"] = OaiIndexConnector(session_factory)
     for url in settings.dspace_rest_urls:
         rest = DSpaceRestConnector(http, url, contact_email=email, timeout_s=timeout_s)
         found.setdefault(rest.name, rest)

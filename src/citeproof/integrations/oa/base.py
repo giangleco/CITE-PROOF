@@ -10,7 +10,7 @@ from dataclasses import dataclass
 from typing import Literal, Protocol
 from uuid import UUID
 
-Provider = Literal["arxiv", "acl", "openalex", "unpaywall"]
+Provider = Literal["arxiv", "acl", "openalex", "unpaywall", "oai"]
 
 
 @dataclass(frozen=True)
@@ -27,6 +27,8 @@ class WorkRef:
     work_id: UUID
     doi: str | None
     arxiv_id: str | None
+    # Tiêu đề của work: nguồn `oai` tìm galley theo tiêu đề (tạp chí trong nước không có DOI).
+    title: str | None = None
 
 
 class AccessResolver(Protocol):

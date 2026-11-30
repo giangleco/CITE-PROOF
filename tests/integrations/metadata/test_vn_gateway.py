@@ -47,6 +47,7 @@ async def test_gateway_includes_vn_sources_after_main_ones() -> None:
         "crossref",
         "openalex",
         "semantic_scholar",
+        "oai_index",
         "dspace:repository.vnu.edu.vn",
         "opensearch:digital.lib.ueh.edu.vn",
     )
