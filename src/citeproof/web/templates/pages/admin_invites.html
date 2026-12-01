@@ -1,0 +1,53 @@
+{% extends "base.html" %}
+{% from "partials/ui.html" import csrf, field_error, notice %}
+{% block title %}Quản trị mã mời | CiteProof{% endblock %}
+{% block content %}
+<div class="stack">
+  <div class="page-head"><div><h1>Quản trị</h1><p class="lede">Mã mời dùng một lần để người dùng tự đăng ký.</p></div></div>
+  {% set tab = 'invites' %}{% include "partials/admin_tabs.html" %}
+  {% if new_code %}
+  <div class="panel panel-pad stack">
+    <h2 class="m0">Mã mời mới</h2>
+    <p class="m0">Mã chỉ hiện một lần ở đây; hệ thống không lưu mã gốc. Gửi cho người dùng trước khi rời trang. Hết hạn sau {{ new_days }} ngày.</p>
+    <p class="m0"><code class="invite-code">{{ new_code }}</code></p>
+  </div>
+  {% endif %}
+  <form class="panel form" method="post" action="/admin/invites">
+    {{ csrf(csrf_token) }}
+    <h2 class="m0">Tạo mã mời</h2>
+    <div class="field{% if error %} invalid{% endif %}">
+      <label for="days">Số ngày hiệu lực ({{ min_days }}–{{ max_days }})</label>
+      <input id="days" name="days" type="number" min="{{ min_days }}" max="{{ max_days }}" value="{{ default_days }}" required>
+      {{ field_error(error) }}
+    </div>
+    <div class="row"><button class="btn primary" type="submit">Tạo mã mời</button></div>
+  </form>
+  <div class="panel table-wrap">
+    <table class="doc-table">
+      <thead><tr><th scope="col">Tạo lúc</th><th scope="col">Người tạo</th><th scope="col">Hết hạn</th><th scope="col">Trạng thái</th><th scope="col"><span class="sr">Thao tác</span></th></tr></thead>
+      <tbody>
+      {% for inv in invites %}
+        <tr>
+          <td class="muted small">{{ inv.created_at | vn_time }}</td>
+          <td class="break">{{ inv.created_by_email or 'CLI' }}</td>
+          <td class="muted small">{{ inv.expires_at | vn_time if inv.expires_at else 'Không hết hạn' }}</td>
+          <td>
+            {% if inv.status == 'used' %}Đã dùng{% if inv.used_by_email %} bởi <span class="break">{{ inv.used_by_email }}</span>{% endif %}
+            {% elif inv.status == 'expired' %}Hết hạn
+            {% else %}Còn hiệu lực{% endif %}
+          </td>
+          <td class="cell-actions">
+            {% if inv.status == 'active' %}
+            <form method="post" action="/admin/invites/{{ inv.id }}/revoke">
+              {{ csrf(csrf_token) }}
+              <button class="btn small ghost" type="submit">Thu hồi</button>
+            </form>
+            {% endif %}
+          </td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}

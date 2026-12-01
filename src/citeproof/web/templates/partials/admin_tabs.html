@@ -1,0 +1,4 @@
+<nav class="row" aria-label="Quản trị">
+  <a class="btn small{% if tab != 'users' %} ghost{% endif %}" href="/admin/users"{% if tab == 'users' %} aria-current="page"{% endif %}>Người dùng</a>
+  <a class="btn small{% if tab != 'invites' %} ghost{% endif %}" href="/admin/invites"{% if tab == 'invites' %} aria-current="page"{% endif %}>Mã mời</a>
+</nav>

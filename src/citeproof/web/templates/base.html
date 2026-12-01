@@ -19,6 +19,7 @@
   <nav class="nav" aria-label="Điều hướng chính">
     <a href="/documents"{% if nav == 'documents' %} aria-current="page"{% endif %}>Tài liệu của tôi</a>
     <a href="/documents/new"{% if nav == 'new' %} aria-current="page"{% endif %}>Kiểm tra bài mới</a>
+    {% if current.is_admin %}<a href="/admin/users"{% if nav == 'admin' %} aria-current="page"{% endif %}>Quản trị</a>{% endif %}
   </nav>
   <details class="account">
     <summary aria-label="Tài khoản của {{ current.user.display_name }}"><span class="avatar">{{ current.user.display_name[:1] | upper }}</span></summary>
