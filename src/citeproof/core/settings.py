@@ -149,6 +149,23 @@ class Settings(BaseSettings):
     consent_text_updated_at: datetime = datetime(2026, 11, 30, tzinfo=UTC)
     llm_provider_name: str | None = None
     llm_provider_policy_url: str | None = None
+    # Email (đặt lại mật khẩu, chức năng #5): `none` tắt quên mật khẩu qua email, `file` ghi
+    # `.eml` vào `mail_dir` (chỉ local), `smtp` gửi qua máy chủ SMTP.
+    mail_backend: Literal["none", "file", "smtp"] = "none"
+    mail_from: str | None = None
+    mail_dir: Path = Path("var/mail")
+    smtp_host: str | None = None
+    smtp_port: int = 587
+    smtp_username: str | None = None
+    smtp_password: SecretStr | None = None
+    smtp_security: Literal["starttls", "ssl", "none"] = "starttls"
+    smtp_timeout_seconds: float = 10.0
+    # URL công khai để dựng link trong email; None: `https://<domain>`, rồi localhost (local).
+    # Không bao giờ dựng từ header Host của request (password reset poisoning).
+    public_base_url: str | None = None
+    password_reset_ttl_minutes: int = 60
+    # Số lần yêu cầu đặt lại tối đa mỗi tài khoản mỗi giờ.
+    password_reset_max_per_hour: int = 3
     # IP của reverse proxy được tin X-Forwarded-For (phân tách bằng dấu phẩy); rỗng: không tin ai.
     trusted_proxies: str = "127.0.0.1"
     # Giới hạn mỗi IP mỗi phút (trong tiến trình, một process app); upload có hạn riêng chặt hơn.
@@ -227,6 +244,27 @@ class Settings(BaseSettings):
         return self
 
     @model_validator(mode="after")
+    def _mail_backend_complete(self) -> Self:
+        if self.mail_backend != "smtp":
+            return self
+        missing = [
+            self.env_var_name(name)
+            for name in ("smtp_host", "mail_from")
+            if not (getattr(self, name) or "").strip()
+        ]
+        if missing:
+            raise ValueError("mail_backend=smtp cần " + ", ".join(missing))
+        return self
+
+    def public_url(self) -> str:
+        """Gốc URL công khai để dựng link trong email, không có `/` cuối."""
+        if self.public_base_url and self.public_base_url.strip():
+            return self.public_base_url.strip().rstrip("/")
+        if self.domain and self.domain.strip():
+            return f"https://{self.domain.strip()}"
+        return "http://localhost:8000"
+
+    @model_validator(mode="after")
     def _pilot_ready(self) -> Self:
         """Pilot không khởi động khi thiếu cấu hình bắt buộc hoặc còn giá trị giữ chỗ (Q-03)."""
         if self.env != "pilot":
@@ -242,6 +280,8 @@ class Settings(BaseSettings):
                 value = value.get_secret_value()
             if isinstance(value, str) and _PLACEHOLDER in value:
                 placeholders.append(self.env_var_name(name))
+        if self.mail_backend == "file":
+            problems.append("CITEPROOF_MAIL_BACKEND=file chỉ dùng ở local")
         if placeholders:
             problems.append("còn giá trị giữ chỗ CHANGE_ME_ ở: " + ", ".join(sorted(placeholders)))
         if problems:

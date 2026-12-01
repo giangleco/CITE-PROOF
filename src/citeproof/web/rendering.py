@@ -88,6 +88,8 @@ def render(
         "current": current,
         "csrf_token": csrf,
         "env": settings.env,
+        # Link "Quên mật khẩu?" chỉ hiện khi có cách gửi email (chức năng #5).
+        "mail_enabled": settings.mail_backend != "none",
         "nav": nav,
         **(context or {}),
     }

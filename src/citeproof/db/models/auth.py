@@ -50,3 +50,16 @@ class LoginAttempt(IdCreatedMixin, Base):
     email_norm: Mapped[str] = mapped_column(Text)
     ip: Mapped[str] = mapped_column(Text)
     succeeded: Mapped[bool]
+
+
+class PasswordResetToken(IdCreatedMixin, Base):
+    """Token đặt lại mật khẩu qua email (chức năng #5): chỉ lưu SHA-256, dùng một lần."""
+
+    __tablename__ = "password_reset_tokens"
+
+    token_hash: Mapped[str] = mapped_column(Text, unique=True)
+    user_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), index=True
+    )
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    used_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))

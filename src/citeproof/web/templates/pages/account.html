@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "partials/ui.html" import csrf, field_error %}
+{% from "partials/ui.html" import csrf, field_error, notice %}
 {% block title %}Tài khoản | CiteProof{% endblock %}
 {% block content %}
 <div class="narrow stack">
@@ -12,6 +12,25 @@
       <dt>Đồng ý dữ liệu</dt><dd>{{ current.user.consent_llm_at | vn_time if current.user.consent_llm_at else 'Chưa đồng ý' }}</dd>
     </dl>
   </div>
+  <form class="panel form" method="post" action="/account/password">
+    {{ csrf(csrf_token) }}
+    <h2 class="m0">Đổi mật khẩu</h2>
+    {% if password_changed %}{{ notice("Đã đổi mật khẩu. Các thiết bị khác đã được đăng xuất.") }}{% endif %}
+    <div class="field{% if password_error %} invalid{% endif %}">
+      <label for="current_password">Mật khẩu hiện tại</label>
+      <input id="current_password" name="current_password" type="password" autocomplete="current-password" required>
+    </div>
+    <div class="field{% if password_error %} invalid{% endif %}">
+      <label for="new_password">Mật khẩu mới (ít nhất 10 ký tự)</label>
+      <input id="new_password" name="password" type="password" autocomplete="new-password" minlength="10" required>
+    </div>
+    <div class="field{% if password_error %} invalid{% endif %}">
+      <label for="password_confirm">Nhập lại mật khẩu mới</label>
+      <input id="password_confirm" name="password_confirm" type="password" autocomplete="new-password" minlength="10" required>
+      {{ field_error(password_error) }}
+    </div>
+    <div class="row"><button class="btn primary" type="submit">Đổi mật khẩu</button></div>
+  </form>
   <form class="panel form" method="post" action="/account/delete">
     {{ csrf(csrf_token) }}
     <h2 class="m0">Xóa tài khoản</h2>
