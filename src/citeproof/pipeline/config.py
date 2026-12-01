@@ -25,6 +25,7 @@ from citeproof.core.enums import AgentName, LLMTask, StageName, Verifier
 from citeproof.core.errors import LLM_PROVIDER_CHANGED_MESSAGE, ConflictError, NotFoundError
 from citeproof.core.settings import Settings
 from citeproof.db.models import Document, VerificationRun
+from citeproof.integrations.embeddings import embedding_identity
 from citeproof.llm.identity import provider_identity
 
 PROMPT_VERSIONS: Mapping[str, str] = MappingProxyType({task.value: "v1" for task in LLMTask})
@@ -112,6 +113,14 @@ class RunConfig(BaseModel):
     scope: RunScope | None = None
     # Định danh provider LLM đóng băng (`llm.identity`); None: không gắn provider nào.
     provider: str | None = None
+    # Truy xuất S7 (ADR-012): `hybrid` khi đã cấu hình embedding lúc tạo lần chạy; `vector` chỉ
+    # cho benchmark ablation. Cấu hình cũ không có khóa này là `lexical`.
+    retrieval: Literal["lexical", "vector", "hybrid"] = "lexical"
+    embedding_model: str | None = None
+    # Định danh endpoint embedding lúc tạo lần chạy (`openai_compatible:<host>`): đổi host thì
+    # lần chạy này không gửi gì tới host mới (người dùng chưa đồng ý với host đó).
+    embedding_provider: str | None = None
+    vector_min_similarity: float = 0.0
 
     @model_validator(mode="before")
     @classmethod
@@ -146,15 +155,23 @@ class RunConfig(BaseModel):
         settings: Settings,
         *,
         variant: Verifier,
+        cross_lingual: Literal["X1", "X2"] = "X2",
+        resolver_enabled: bool = False,
         demo: Mapping[str, Any] | None = None,
         scope: RunScope | None = None,
     ) -> Self:
-        """Cấu hình đóng băng cho lần chạy mới, lấy model, effort và giới hạn từ `settings`."""
+        """Cấu hình đóng băng cho lần chạy mới, lấy model, effort và giới hạn từ `settings`.
+
+        `cross_lingual` và `resolver_enabled` (A1) là tùy chọn của admin trên form tạo lần chạy
+        (chức năng #7); mặc định X2, A1 tắt (QĐ-47).
+        """
         agents = {name: dict(values) for name, values in AGENT_DEFAULTS.items()}
         agents[AgentName.EVIDENCE_INVESTIGATOR.value]["enabled"] = variant in _A2_VARIANTS
+        agents[AgentName.REFERENCE_RESOLVER.value]["enabled"] = resolver_enabled
         return cls.model_validate(
             {
                 "variant": variant,
+                "cross_lingual": cross_lingual,
                 "retrieval_k": settings.retrieval_k,
                 "agents": agents,
                 "models": settings.llm_models,
@@ -167,6 +184,12 @@ class RunConfig(BaseModel):
                 "demo": dict(demo) if demo is not None else None,
                 "scope": scope,
                 "provider": provider_identity(settings),
+                "retrieval": "hybrid" if settings.embedding_configured else "lexical",
+                "embedding_model": (
+                    settings.embedding_model if settings.embedding_configured else None
+                ),
+                "embedding_provider": embedding_identity(settings),
+                "vector_min_similarity": settings.retrieval_vector_min_similarity,
             }
         )
 

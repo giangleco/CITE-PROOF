@@ -3,7 +3,7 @@ import json
 import unicodedata
 
 import pytest
-from sqlalchemy import func, select
+from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from citeproof.core.enums import JobStatus, LLMTask, RunStatus, StageName, UserRole, Verifier
@@ -12,7 +12,7 @@ from citeproof.core.settings import Settings
 from citeproof.db.models import Document, Job, User, VerificationRun
 from citeproof.pipeline.config import RunConfig
 from citeproof.services import auth, documents
-from citeproof.services.documents import DemoConfig
+from citeproof.services.documents import DemoConfig, RunOptions
 from citeproof.storage import LocalStorage
 from tests.files import PDF_BYTES, docx_bytes
 
@@ -179,14 +179,81 @@ async def test_variant_forced_for_non_admin(
         user = await _user(s)
         admin = await _user(s, UserRole.ADMIN, "ad@b.vn")
         _, r1 = await documents.create_file_document(
-            s, storage, settings, user=user, filename="a.pdf", data=PDF_BYTES, variant=Verifier.V0
+            s,
+            storage,
+            settings,
+            user=user,
+            filename="a.pdf",
+            data=PDF_BYTES,
+            options=RunOptions(variant=Verifier.V0),
         )
         _, r2 = await documents.create_file_document(
-            s, storage, settings, user=admin, filename="a.pdf", data=PDF_BYTES, variant=Verifier.V0
+            s,
+            storage,
+            settings,
+            user=admin,
+            filename="a.pdf",
+            data=PDF_BYTES,
+            options=RunOptions(variant=Verifier.V0),
         )
         runs = {r.id: r.config for r in (await s.execute(select(VerificationRun))).scalars()}
     assert runs[r1]["variant"] == "V2"
     assert runs[r2]["variant"] == "V0"
+
+
+@pytest.mark.db
+async def test_run_options_ignored_for_non_admin(
+    session_factory: SessionFactory, clean_db: None, settings: Settings
+) -> None:
+    storage = LocalStorage(settings.storage_dir)
+    options = RunOptions(variant=Verifier.V3, cross_lingual="X1", resolver_enabled=True)
+    async with session_factory() as s:
+        user = await _user(s)
+        _, run_id = await documents.create_file_document(
+            s, storage, settings, user=user, filename="a.pdf", data=PDF_BYTES, options=options
+        )
+        run = await s.get(VerificationRun, run_id)
+    assert run is not None
+    config = RunConfig.load(run.config)
+    assert (config.variant, config.cross_lingual) == (Verifier.V2, "X2")
+    assert config.agents["reference_resolver"].enabled is False
+
+
+@pytest.mark.db
+async def test_run_options_applied_for_admin(
+    session_factory: SessionFactory, clean_db: None, settings: Settings
+) -> None:
+    storage = LocalStorage(settings.storage_dir)
+    options = RunOptions(variant=Verifier.V3, cross_lingual="X1", resolver_enabled=True)
+    async with session_factory() as s:
+        admin = await _user(s, UserRole.ADMIN, "ad@b.vn")
+        document, run_id = await documents.create_text_document(
+            s,
+            storage,
+            settings,
+            user=admin,
+            title=None,
+            body="Một đoạn có trích dẫn [1].",
+            references="[1] Tác giả (2020). Tên bài.",
+            options=options,
+        )
+        await s.commit()
+        run = await s.get(VerificationRun, run_id)
+        assert run is not None
+        config = RunConfig.load(run.config)
+        assert (config.variant, config.cross_lingual) == (Verifier.V3, "X1")
+        assert config.agents["reference_resolver"].enabled is True
+        await s.execute(
+            update(VerificationRun)
+            .where(VerificationRun.id == run_id)
+            .values(status=RunStatus.COMPLETED.value)
+        )
+        rerun_id = await documents.start_run(
+            s, settings, user=admin, document=document, options=RunOptions(cross_lingual="X1")
+        )
+        rerun = await s.get(VerificationRun, rerun_id)
+    assert rerun is not None
+    assert RunConfig.load(rerun.config).cross_lingual == "X1"
 
 
 @pytest.mark.db
@@ -198,10 +265,22 @@ async def test_admin_can_choose_v3(
         user = await _user(s)
         admin = await _user(s, UserRole.ADMIN, "ad@b.vn")
         _, r1 = await documents.create_file_document(
-            s, storage, settings, user=user, filename="a.pdf", data=PDF_BYTES, variant=Verifier.V3
+            s,
+            storage,
+            settings,
+            user=user,
+            filename="a.pdf",
+            data=PDF_BYTES,
+            options=RunOptions(variant=Verifier.V3),
         )
         _, r2 = await documents.create_file_document(
-            s, storage, settings, user=admin, filename="a.pdf", data=PDF_BYTES, variant=Verifier.V3
+            s,
+            storage,
+            settings,
+            user=admin,
+            filename="a.pdf",
+            data=PDF_BYTES,
+            options=RunOptions(variant=Verifier.V3),
         )
         runs = {r.id: r.config for r in (await s.execute(select(VerificationRun))).scalars()}
     assert runs[r1]["variant"] == "V2"

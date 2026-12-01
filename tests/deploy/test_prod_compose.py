@@ -64,11 +64,19 @@ def test_env_example_lists_every_setting() -> None:
     for name in (".env.example", ".env.production.example"):
         text = (ROOT / name).read_text()
         missing = [
-            f"CITEPROOF_{field.upper()}"
+            Settings.env_var_name(field)
             for field in Settings.model_fields
-            if f"CITEPROOF_{field.upper()}=" not in text
+            if f"{Settings.env_var_name(field)}=" not in text
         ]
         assert not missing, (name, missing)
+
+
+def test_prod_env_example_requires_llm_provider_name_and_policy() -> None:
+    lines = (ROOT / ".env.production.example").read_text().splitlines()
+    for key in ("CITEPROOF_LLM_PROVIDER_NAME", "CITEPROOF_LLM_PROVIDER_POLICY_URL"):
+        values = [line.split("=", 1)[1] for line in lines if line.startswith(f"{key}=")]
+        assert values, key
+        assert values[0].startswith("CHANGE_ME_"), key
 
 
 def test_shell_scripts_parse() -> None:
@@ -100,3 +108,18 @@ def test_backup_loop_logs_failure_instead_of_hiding_it(services: dict[str, Any])
     assert "BACKUP FAILED" in command
     assert "|| true" not in command
     assert "PGPASSWORD" not in command
+
+
+def test_prod_env_bucket_versioning_advice_keeps_deletion_promise() -> None:
+    text = (ROOT / ".env.production.example").read_text()
+    if "versioning" in text:
+        assert "NoncurrentVersionExpiration" in text
+
+
+def test_env_examples_match_consent_date_and_archive_default() -> None:
+    defaults = Settings(_env_file=None)
+    date = defaults.consent_text_updated_at.strftime("%Y-%m-%dT%H:%M:%SZ")
+    for name in (".env.example", ".env.production.example"):
+        text = (ROOT / name).read_text()
+        assert f"CITEPROOF_CONSENT_TEXT_UPDATED_AT={date}\n" in text, name
+        assert "CITEPROOF_WEB_ARCHIVE_LOOKUP=true\n" in text, name

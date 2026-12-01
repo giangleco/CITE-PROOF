@@ -6,6 +6,7 @@ from fastapi import APIRouter, Form, Request
 from fastapi.responses import RedirectResponse, Response
 
 from citeproof.core.errors import AuthError, InputError, RateLimitedError
+from citeproof.integrations.metadata.dspace import vn_source_names
 from citeproof.services import auth
 from citeproof.web.deps import (
     SESSION_COOKIE,
@@ -48,10 +49,16 @@ async def root() -> RedirectResponse:
 
 
 @router.get("/login")
-async def login_page(request: Request, current: MaybeUser, next: str | None = None) -> Response:
+async def login_page(
+    request: Request, current: MaybeUser, next: str | None = None, reset: str | None = None
+) -> Response:
     if current is not None:
         return RedirectResponse(safe_next(next), status_code=303)
-    return render(request, "pages/login.html", {"next": safe_next(next), "email": ""})
+    return render(
+        request,
+        "pages/login.html",
+        {"next": safe_next(next), "email": "", "reset_done": reset == "1"},
+    )
 
 
 @router.post("/login", dependencies=[Csrf])
@@ -126,6 +133,19 @@ async def logout(db: Db, current: UserDep) -> Response:
     return response
 
 
+def _embedding_consent(settings: AppSettings) -> dict[str, object]:
+    """Dòng về nhà cung cấp embedding trên màn hình đồng ý, chỉ khi đã bật (ADR-012)."""
+    return {
+        "embedding_enabled": settings.embedding_configured,
+        "embedding_provider": settings.embedding_provider_name,
+        "embedding_policy_url": settings.embedding_provider_policy_url,
+        "domestic_hosts": [
+            name.partition(":")[2] for name in vn_source_names(settings) if ":" in name
+        ],
+        "domestic_core": "core" in vn_source_names(settings),
+    }
+
+
 @router.get("/consent")
 async def consent_page(
     request: Request, current: UserDep, settings: AppSettings, next: str | None = None
@@ -137,6 +157,7 @@ async def consent_page(
             "next": safe_next(next),
             "provider": settings.llm_provider_name,
             "policy_url": settings.llm_provider_policy_url,
+            **_embedding_consent(settings),
             "hide_nav": True,
         },
         current=current,
@@ -160,6 +181,7 @@ async def consent_submit(
                 "next": safe_next(next),
                 "provider": settings.llm_provider_name,
                 "policy_url": settings.llm_provider_policy_url,
+                **_embedding_consent(settings),
                 "hide_nav": True,
                 "error": "Bạn cần đồng ý để hệ thống kiểm tra bài của bạn.",
             },

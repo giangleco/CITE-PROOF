@@ -1,0 +1,189 @@
+{
+ "_embedded": {
+  "searchResult": {
+   "_embedded": {
+    "objects": [
+     {
+      "_embedded": {
+       "indexableObject": {
+        "id": "5dd22492-b104-44d9-b255-04453d2029d7",
+        "uuid": "5dd22492-b104-44d9-b255-04453d2029d7",
+        "name": "Nghiên cứu tích hợp đảm bảo tính công bằng cho các mô hình học máy áp dụng AutoML",
+        "handle": "VNU_123/173395",
+        "type": "item",
+        "metadata": {
+         "dc.contributor.author": [
+          {
+           "value": "Kiều, Thị Nhung",
+           "language": null,
+           "authority": null,
+           "confidence": -1,
+           "place": 0
+          }
+         ],
+         "dc.contributor.school": [
+          {
+           "value": "ĐHQGHN - Trường Đại học Công nghệ",
+           "language": "vi",
+           "authority": null,
+           "confidence": -1,
+           "place": 0
+          }
+         ],
+         "dc.date.issued": [
+          {
+           "value": "2025",
+           "language": null,
+           "authority": null,
+           "confidence": -1,
+           "place": 0
+          }
+         ],
+         "dc.description.abstract": [
+          {
+           "value": "Sự phát triển mạnh mẽ của lĩnh vực học máy đang ngày càng ảnh hưởng sâu rộng đến mọi lĩnh vực trong đời sống con người hiện nay, các quyết định của con người ngày càng phụ thuộc vào kết quả dự đoán từ các mô hình học máy. Tuy nhiên, tồn tại những quan ngại về việc các hệ thống học máy có thể tái tạo, khuếch đại hoặc thậm chí lan rộng sự không công bằng trong xã hội, và gây hại hay tạo ra sự bất công cho một hoặc nhóm người cụ thể. Hiện nay, đã có những giải pháp, kỹ thuật đảm bảo tính công bằng trong các mô hình học máy và học máy tự động nhưng các giải pháp vẫn có những hạn chế nhất định. Bài nghiên cứu này sẽ đề xuất phương pháp tích hợp toàn diện đảm bảo tính công bằng cho các mô hình học máy áp dụng AutoML (FairAutoML). Ý tưởng chính của phương pháp là hỗ trợ linh hoạt đội ngũ phát triển mô hình sử dụng các kỹ thuật đảm bảo công bằng, các định nghĩa công bằng và ràng buộc công bằng tương ứng để sử dụng trong quá trình xây dựng mô hình phân loại nhị phân trong học máy tự động. Giải pháp cho phép tiếp cận các kỹ thuật đảm bảo tính công bằng ở toàn bộ các tác vụ của giai đoạn mô hình hóa mô hình học máy từ tiền xử lý dữ liệu, tối ưu siêu tham số đảm bảo nhiều tiêu chí rằng buộc công bằng một cách linh hoạt, lựa chọn thuật toán tối ưu đến đánh giá mô hình theo các tiêu chí công bằng. Ngoài ra, bài nghiên cứu đã áp dụng giải pháp đề xuất trong xây dựng mô hình dự đoán điểm tín dụng, và cung cấp các bài đánh giá thực nghiệm thú vị và những đánh giá so sánh để cho thấy tính khả thi, hiệu quả khả quan và sự linh hoạt mà giải pháp mang lại khi áp dụng vào một bài toán thực tế.",
+           "language": "vi",
+           "authority": null,
+           "confidence": -1,
+           "place": 0
+          }
+         ],
+         "dc.identifier.uri": [
+          {
+           "value": "http://repository.vnu.edu.vn/handle/VNU_123/173395",
+           "language": null,
+           "authority": null,
+           "confidence": -1,
+           "place": 0
+          }
+         ],
+         "dc.language.iso": [
+          {
+           "value": "vi",
+           "language": "vi",
+           "authority": null,
+           "confidence": -1,
+           "place": 0
+          }
+         ],
+         "dc.title": [
+          {
+           "value": "Nghiên cứu tích hợp đảm bảo tính công bằng cho các mô hình học máy áp dụng AutoML",
+           "language": "vi",
+           "authority": null,
+           "confidence": -1,
+           "place": 0
+          }
+         ],
+         "dc.type": [
+          {
+           "value": "Thesis",
+           "language": "vi",
+           "authority": null,
+           "confidence": -1,
+           "place": 0
+          }
+         ]
+        }
+       }
+      },
+      "type": "discover"
+     },
+     {
+      "_embedded": {
+       "indexableObject": {
+        "id": "b91f488d-4aa7-461a-bdce-a96bfebe12c6",
+        "uuid": "b91f488d-4aa7-461a-bdce-a96bfebe12c6",
+        "name": "Nghiên cứu so sánh một số phương pháp học máy trong định giá đất ở tại đô thị trên địa bàn thành phố Hà Nội",
+        "handle": "VNU_123/173447",
+        "type": "item",
+        "metadata": {
+         "dc.contributor.author": [
+          {
+           "value": "Nguyễn, Đình Hưng",
+           "language": null,
+           "authority": null,
+           "confidence": -1,
+           "place": 0
+          }
+         ],
+         "dc.contributor.school": [
+          {
+           "value": "ĐHQGHN - Trường Đại học Khoa học Tự nhiên",
+           "language": "vi",
+           "authority": null,
+           "confidence": -1,
+           "place": 0
+          }
+         ],
+         "dc.date.issued": [
+          {
+           "value": "2025",
+           "language": null,
+           "authority": null,
+           "confidence": -1,
+           "place": 0
+          }
+         ],
+         "dc.description.abstract": [
+          {
+           "value": "- Nghiên cứu tổng quan về định giá đất và ứng dụng học máy trong định giá đất. Thu thập dữ liệu giá đất kèm theo thông tin chi tiết của những thửa đất thu thập. Nghiên cứu một số phương pháp học máy thường được sử dụng trong định giá đất. Xây dựng quy trình so sánh các phương pháp học máy trong định giá đất. So sánh một số phương pháp học máy trong định giá đất: Linear Regression, Decision Tree Regression, Support Vector Machine, Random Forest Regression, Gradient Boosting Regression, Extreme Gradient Boosting với dữ liệu của thành phố Hà Nội.",
+           "language": "vi",
+           "authority": null,
+           "confidence": -1,
+           "place": 0
+          }
+         ],
+         "dc.identifier.uri": [
+          {
+           "value": "http://repository.vnu.edu.vn/handle/VNU_123/173447",
+           "language": null,
+           "authority": null,
+           "confidence": -1,
+           "place": 0
+          }
+         ],
+         "dc.language.iso": [
+          {
+           "value": "vi",
+           "language": "vi",
+           "authority": null,
+           "confidence": -1,
+           "place": 0
+          }
+         ],
+         "dc.title": [
+          {
+           "value": "Nghiên cứu so sánh một số phương pháp học máy trong định giá đất ở tại đô thị trên địa bàn thành phố Hà Nội",
+           "language": "vi",
+           "authority": null,
+           "confidence": -1,
+           "place": 0
+          }
+         ],
+         "dc.type": [
+          {
+           "value": "Thesis",
+           "language": "vi",
+           "authority": null,
+           "confidence": -1,
+           "place": 0
+          }
+         ]
+        }
+       }
+      },
+      "type": "discover"
+     }
+    ]
+   },
+   "page": {
+    "number": 0,
+    "size": 2,
+    "totalPages": 23734,
+    "totalElements": 47468
+   }
+  }
+ },
+ "type": "discover"
+}

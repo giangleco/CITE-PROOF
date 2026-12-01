@@ -279,6 +279,37 @@ async def fail_expired_jobs(
     return expired
 
 
+async def cancel_run(session: AsyncSession, run_id: UUID) -> bool:
+    """Hủy run đang QUEUED/RUNNING; trả về True nếu vừa hủy, False nếu run không còn chạy.
+
+    Job QUEUED và RUNNING thành CANCELLED và bỏ token `locked_at`: worker đang giữ job mất
+    lease (gia hạn và `fenced_session` sau đó đều thất bại), nên stage bị dừng ở nhịp heartbeat
+    kế tiếp, tối đa `job_heartbeat_seconds`. Một lần ghi đã qua kiểm tra rào ngay trước lúc hủy
+    vẫn có thể commit (khóa `FOR KEY SHARE` không chặn UPDATE này), nhưng `complete_stage` bỏ
+    kết quả của stage và run giữ CANCELLED. Khóa run trước job như mọi thay đổi khác.
+    """
+    run = await _lock_run(session, run_id)
+    if run is None or run.status not in _ACTIVE:
+        return False
+    await session.execute(
+        update(Job)
+        .where(
+            Job.run_id == run_id,
+            Job.status.in_([JobStatus.QUEUED.value, JobStatus.RUNNING.value]),
+        )
+        .values(
+            status=JobStatus.CANCELLED.value,
+            locked_at=None,
+            locked_by=None,
+            lease_expires_at=None,
+            finished_at=func.now(),
+        )
+        .execution_options(synchronize_session=False)
+    )
+    await _update_run(session, run_id, status=RunStatus.CANCELLED.value, finished_at=func.now())
+    return True
+
+
 async def resume_run(session: AsyncSession, run_id: UUID) -> int:
     """Đưa các job FAILED của run về QUEUED và chạy tiếp; trả về số job được đưa lại."""
     run = await _lock_run(session, run_id)

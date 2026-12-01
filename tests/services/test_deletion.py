@@ -14,6 +14,7 @@ from citeproof.db.models import (
     Feedback,
     Invite,
     LLMCall,
+    LoginAttempt,
     User,
     VerificationRun,
     WebSession,
@@ -139,8 +140,13 @@ async def test_delete_account_wrong_password(
     async with session_factory() as s:
         user = await new_user(s)
         with pytest.raises(AuthError):
-            await deletion.delete_account(s, storage, user=user, password="sai-mat-khau-roi")
+            await deletion.delete_account(
+                s, storage, settings, user=user, password="sai-mat-khau-roi", ip="10.0.0.9"
+            )
         assert await _count(s, User) == 1
+        # lần sai được ghi như đăng nhập sai (caller commit) để áp giới hạn đăng nhập
+        failed = select(func.count()).where(LoginAttempt.succeeded.is_(False))
+        assert await s.scalar(failed) == 1
 
 
 @pytest.mark.db
@@ -171,7 +177,9 @@ async def test_delete_account_everything(
         await auth.create_invite(s, created_by=user.id)
         await auth.create_session(s, settings, user_id=user.id)
         await s.commit()
-        await deletion.delete_account(s, storage, user=user, password="mat-khau-du-dai")
+        await deletion.delete_account(
+            s, storage, settings, user=user, password="mat-khau-du-dai", ip="10.0.0.9"
+        )
         for model in (User, Document, WebSession, Invite, Feedback):
             assert await _count(s, model) == 0, model
         call = (await s.execute(select(LLMCall))).scalar_one()

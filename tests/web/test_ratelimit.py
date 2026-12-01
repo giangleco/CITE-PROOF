@@ -7,7 +7,7 @@ from httpx import ASGITransport
 from uvicorn.middleware.proxy_headers import ProxyHeadersMiddleware
 
 from citeproof.core.settings import Settings
-from citeproof.web.ratelimit import RateLimitMiddleware
+from citeproof.web.ratelimit import RateLimitMiddleware, _bucket
 
 
 class Clock:
@@ -191,3 +191,25 @@ async def test_429_carries_security_headers(web_settings: Settings, clean_db: No
     assert limited.headers["x-content-type-options"] == "nosniff"
     assert "default-src 'self'" in limited.headers["content-security-policy"]
     assert limited.headers["referrer-policy"] == "same-origin"
+
+
+@pytest.mark.parametrize(
+    "path",
+    [
+        "/documents",
+        "/runs/x/missing/y/upload",
+        "/api/v1/documents",
+        "/api/v1/runs/x/reference-entries/y/source-file",
+    ],
+)
+def test_upload_paths_use_upload_bucket(path: str) -> None:
+    """Mọi đường tải tệp (web và REST API) chịu giới hạn upload chặt hơn."""
+    assert _bucket("POST", path) == "upload"
+    assert _bucket("GET", path) == "all"
+
+
+@pytest.mark.parametrize(
+    "path", ["/documents/text", "/api/v1/documents/text", "/api/v1/documents/x/runs"]
+)
+def test_non_file_posts_use_general_bucket(path: str) -> None:
+    assert _bucket("POST", path) == "all"

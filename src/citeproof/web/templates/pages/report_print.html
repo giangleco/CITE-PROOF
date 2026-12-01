@@ -5,8 +5,9 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="robots" content="noindex">
 <title>Báo cáo kiểm tra trích dẫn: {{ header.document_name }}</title>
-<link rel="stylesheet" href="/static/css/fonts.css">
+{% if not pdf %}<link rel="stylesheet" href="/static/css/fonts.css">{% endif %}
 <link rel="stylesheet" href="/static/css/report-print.css">
+{% if pdf %}<link rel="stylesheet" href="/static/css/report-pdf.css">{% endif %}
 </head>
 <body>
 <main class="print-page">

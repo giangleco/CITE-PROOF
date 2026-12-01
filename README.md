@@ -103,6 +103,42 @@ make eval-replay   # phát lại cache đó, không gọi LLM
 
 Bộ đánh giá chạy trên provider đang cấu hình. Để phát lại cache của provider khác mà không cần cấu hình nó (chỉ ở chế độ replay): `uv run python -m citeproof.evaluation run --dataset tests/fixtures/eval/mini.jsonl --config benchmark/configs/v2-x2.yaml --mode replay --provider-identity openai_compatible:<host>[:port]`.
 
+## REST API
+
+API JSON tại `/api/v1`, song song với giao diện web. Schema OpenAPI: `/api/v1/openapi.json`.
+
+- **Xác thực:** tạo token ở trang Tài khoản → mục "Token API" (chỉ hiện một lần), rồi gửi
+  `Authorization: Bearer cp_…`. Frontend cùng domain có thể dùng cookie phiên; khi đó các request
+  thay đổi dữ liệu phải gửi header `X-CSRF-Token`. Đổi/đặt lại mật khẩu thu hồi mọi token.
+- **Lỗi:** `{"error": {"code": "...", "message": "...", "details": {}}}`.
+  - 400: `INVALID_INPUT` (JSON/tham số sai; `details.errors` liệt kê `loc` và `type` từng trường),
+    `EMPTY_FILE`, `WRONG_PASSWORD` hoặc mã lỗi nghiệp vụ khác.
+  - 401 `UNAUTHENTICATED`: chỉ khi token/phiên không hợp lệ.
+  - 403 `CONSENT_REQUIRED`/`CSRF_FAILED`; 404 `NOT_FOUND` (tài nguyên của người khác cũng là
+    404); 409 (ví dụ `RUN_NOT_ACTIVE`); 413 `FILE_TOO_LARGE`.
+  - 429 `QUOTA_EXCEEDED` (hết lượt trong ngày) hoặc `RATE_LIMITED` (quá số yêu cầu mỗi phút, có
+    header `Retry-After`; tải tệp chịu giới hạn riêng chặt hơn).
+- **Đọc:** `GET /me`, `GET /documents?limit=&cursor=`, `GET /documents/{id}`, `GET /runs/{id}`,
+  `GET /runs/{id}/references`, `GET /runs/{id}/claims`, `GET /runs/{id}/claims/{cv_id}`,
+  `GET /runs/{id}/missing-sources`, `GET /runs/{id}/report?format=md|html|pdf`.
+- **Ghi:** `POST /me/consent`, `DELETE /me`, `POST /documents` (multipart `file`),
+  `POST /documents/text` (JSON), `DELETE /documents/{id}`, `POST /documents/{id}/runs`,
+  `POST /runs/{id}/cancel|resume|reverify|retry-lookups`,
+  `POST /runs/{id}/reference-entries/{ref_id}/source-file`,
+  `POST /claim-verifications/{id}/feedback`. Thao tác gửi việc cho LLM cần đã đồng ý dữ liệu.
+  - `POST /documents/{id}/runs` nhận body JSON tùy chọn (`variant`, `cross_lingual`,
+    `resolver_enabled`, chỉ admin có tác dụng); không gửi body thì chạy mặc định.
+  - `DELETE /me` cần body `{"password": "..."}`; sai mật khẩu → 400 `WRONG_PASSWORD`, tính vào giới
+    hạn đăng nhập (quá số lần → 429).
+
+```bash
+TOKEN=cp_xxx
+curl -s -H "Authorization: Bearer $TOKEN" -F file=@bai.pdf http://localhost:8000/api/v1/documents
+curl -s -H "Authorization: Bearer $TOKEN" http://localhost:8000/api/v1/runs/<run_id>
+curl -s -H "Authorization: Bearer $TOKEN" \
+  "http://localhost:8000/api/v1/runs/<run_id>/report?format=pdf" -o bao-cao.pdf
+```
+
 ## Phát triển
 
 ```bash

@@ -20,6 +20,9 @@ from citeproof.core.enums import UserRole
 from citeproof.core.errors import AuthError, InputError, RateLimitedError
 from citeproof.core.settings import Settings
 from citeproof.db.models import Invite, LoginAttempt, User, WebSession
+from citeproof.integrations.embeddings import embedding_identity
+from citeproof.integrations.mail import is_single_address
+from citeproof.integrations.metadata.dspace import vn_source_names
 from citeproof.llm.identity import provider_identity
 
 MIN_PASSWORD_LENGTH = 10
@@ -71,7 +74,7 @@ async def create_user(
     role: UserRole = UserRole.USER,
 ) -> User:
     email_norm = normalize_email(email)
-    if "@" not in email_norm or email_norm.startswith("@") or email_norm.endswith("@"):
+    if not is_single_address(email_norm):
         raise InputError("Email không hợp lệ.", code="INVALID_EMAIL")
     _check_password(password)
     exists = await session.scalar(select(User.id).where(User.email == email_norm))
@@ -224,11 +227,30 @@ def consent_provider_value(identity: str | None) -> str:
     return NO_PROVIDER if identity is None else identity
 
 
+def consent_target(settings: Settings) -> str | None:
+    """Những bên nhận nội dung mà người dùng phải đồng ý: provider LLM, embedding, nguồn trong nước.
+
+    `<llm>[|emb:<embedding>][|vn:<nguồn,…>]`; bật hay đổi embedding (ADR-012) hoặc nguồn trong
+    nước (chức năng #2) cũng phải đồng ý lại. None khi không có bên nào.
+    """
+    llm = provider_identity(settings)
+    embedding = embedding_identity(settings)
+    domestic = vn_source_names(settings)
+    if llm is None and embedding is None and not domestic:
+        return None
+    value = consent_provider_value(llm)
+    if embedding is not None:
+        value += f"|emb:{embedding}"
+    if domestic:
+        value += "|vn:" + ",".join(domestic)
+    return value
+
+
 def needs_consent(user: User, settings: Settings) -> bool:
     if user.consent_llm_at is None or user.consent_llm_at < settings.consent_text_updated_at:
         return True
-    current = provider_identity(settings)
-    if current is None:  # chưa cấu hình LLM: không có provider để đồng ý
+    current = consent_target(settings)
+    if current is None:  # chưa cấu hình LLM hay embedding: không có bên nào để đồng ý
         return False
     if user.consent_llm_provider is None:
         # Đồng ý từ trước khi có cột: chỉ tương đương Anthropic.
@@ -238,5 +260,5 @@ def needs_consent(user: User, settings: Settings) -> bool:
 
 async def record_consent(session: AsyncSession, user: User, settings: Settings) -> None:
     user.consent_llm_at = _now()
-    user.consent_llm_provider = consent_provider_value(provider_identity(settings))
+    user.consent_llm_provider = consent_target(settings) or NO_PROVIDER
     await session.flush()

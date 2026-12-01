@@ -396,15 +396,29 @@ async def test_web_reference_unsupported_type_with_url_check(
     session_factory: SessionFactory, clean_db: None, settings: Settings
 ) -> None:
     api = FakeApis(pages={"example.org": 200})
-    deps = api.deps(settings, session_factory)
+    deps = api.deps(settings.model_copy(update={"web_archive_lookup": False}), session_factory)
     web = _ref("Báo cáo thường niên 2023", RefType.WEB, url="https://example.org/bao-cao?nam=2023")
     _, [check] = await _check(session_factory, deps, [web])
     assert check.status == ReferenceStatus.UNSUPPORTED_TYPE.value
     assert check.url_alive is True
-    assert check.archive_url is None  # tra archive.org tắt mặc định (QĐ-42)
+    assert check.archive_url is None  # đã tắt tra archive.org
     assert api.metadata_requests == []
     [request] = api.web_requests
     assert request.headers["host"] == "example.org"
+
+
+@pytest.mark.db
+async def test_web_reference_archive_lookup_on_by_default(
+    session_factory: SessionFactory, clean_db: None, settings: Settings
+) -> None:
+    snapshot = "http://web.archive.org/web/20240101000000/https://example.org/cu"
+    api = FakeApis(
+        archive={"archived_snapshots": {"closest": {"available": True, "url": snapshot}}}
+    )
+    deps = api.deps(settings, session_factory)
+    web = _ref("Trang đã gỡ", RefType.WEB, url="https://example.org/cu")
+    _, [check] = await _check(session_factory, deps, [web])
+    assert check.archive_url == snapshot
 
 
 @pytest.mark.db

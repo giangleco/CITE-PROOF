@@ -1,0 +1,20 @@
+/* Bản PDF tải từ máy chủ (/runs/{id}/report.pdf, WeasyPrint): font hệ thống phủ đủ tiếng Việt
+   thay cho Geist/Literata dạng woff2 chia nhỏ (WeasyPrint ghép nhầm glyph giữa các file đó).
+   DejaVu có trong image Docker (fonts-dejavu-core). */
+
+body { font-family: "DejaVu Sans", "Noto Sans", sans-serif; font-size: 11pt; }
+blockquote, .quote { font-family: "DejaVu Serif", "Noto Serif", serif; }
+code, .mono { font-family: "DejaVu Sans Mono", "Noto Sans Mono", monospace; }
+.print-page { max-width: none; padding: 0; }
+.print-actions { display: none; }
+
+@page {
+  size: A4;
+  margin: 18mm 16mm 20mm;
+  @bottom-right {
+    content: "Trang " counter(page) " / " counter(pages);
+    font-family: "DejaVu Sans", sans-serif;
+    font-size: 8pt;
+    color: #4D5853;
+  }
+}

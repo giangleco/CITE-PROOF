@@ -34,9 +34,16 @@ def base_url_authority(base_url: str) -> str:
 
 
 class Settings(BaseSettings):
-    model_config = SettingsConfigDict(env_prefix="CITEPROOF_", env_file=".env", extra="ignore")
+    model_config = SettingsConfigDict(
+        env_prefix="CITEPROOF_", env_file=".env", extra="ignore", populate_by_name=True
+    )
 
     env: Literal["local", "test", "pilot"] = "local"
+    # Tên miền công khai (Caddy đọc cùng biến); pilot bắt buộc, không được là giữ chỗ.
+    domain: str | None = None
+    # Mật khẩu PostgreSQL của Compose (biến không tiền tố); pilot chỉ kiểm tra có và không phải
+    # giữ chỗ, kết nối vẫn dùng `database_url`.
+    postgres_password: SecretStr | None = Field(default=None, validation_alias="POSTGRES_PASSWORD")
     database_url: str = "postgresql+psycopg://citeproof:citeproof@localhost:5432/citeproof"
     eval_database_url: str = (
         "postgresql+psycopg://citeproof:citeproof@localhost:5432/citeproof_eval"
@@ -73,6 +80,21 @@ class Settings(BaseSettings):
     llm_prices: dict[str, tuple[float, float]] = Field(
         default_factory=lambda: dict(defaults.LLM_PRICES)
     )
+    # Embedding cho truy xuất hybrid (chức năng #1, ADR-012): endpoint `/v1/embeddings` tương
+    # thích OpenAI. Đặt base URL là bật hybrid cho lần chạy mới; vector phải 1024 chiều.
+    embedding_base_url: str | None = None
+    embedding_api_key: SecretStr | None = None
+    embedding_model: str = "bge-m3"
+    # Chỉ gửi tham số `dimensions` khi đặt (OpenAI text-embedding-3: 1024).
+    embedding_dimensions: int | None = None
+    embedding_batch_size: int = 32
+    embedding_timeout_seconds: float = 60.0
+    embedding_max_retries: int = 2
+    # Hiển thị trên màn hình đồng ý khi bật embedding (pilot bắt buộc).
+    embedding_provider_name: str | None = None
+    embedding_provider_policy_url: str | None = None
+    # Điểm cosine tối thiểu của nhánh vector (0: không lọc); đóng băng vào `RunConfig`.
+    retrieval_vector_min_similarity: float = 0.0
     # Giới hạn một lần chạy và số chunk truy xuất; được đóng băng vào `RunConfig` khi tạo run.
     run_max_claims: int = defaults.RUN_MAX_CLAIMS
     run_max_cost_usd: float = defaults.RUN_MAX_COST_USD
@@ -96,6 +118,20 @@ class Settings(BaseSettings):
     semantic_scholar_api_key: SecretStr | None = None
     # Không có khóa, OpenAlex chia một hạn mức nhỏ mỗi ngày cho mọi client cùng IP.
     openalex_api_key: SecretStr | None = None
+    # Nguồn trong nước không có DOI (chức năng #2): kho DSpace 7 REST, DSpace OpenSearch (Atom)
+    # và CORE (chỉ khi có khóa). Chỉ tra khi chuỗi chính không khớp và tài liệu là tiếng Việt,
+    # hoặc là luận văn không có DOI.
+    vn_sources_enabled: bool = True
+    dspace_rest_urls: list[str] = Field(
+        default_factory=lambda: ["https://repository.vnu.edu.vn/server/api"]
+    )
+    dspace_opensearch_urls: list[str] = Field(default_factory=list)
+    core_api_key: SecretStr | None = None
+    # Chỉ mục OAI-PMH cục bộ của tạp chí OJS (`cli harvest-oai`); tra không gọi mạng.
+    oai_endpoints: list[str] = Field(default_factory=lambda: ["https://vjol.info.vn/index/oai"])
+    oai_crawl_delay_seconds: float = 5.0
+    # Host được tải PDF galley ở S5 (robots.txt cho phép); VJOL cấm tải nên không có mặc định.
+    oai_fulltext_hosts: list[str] = Field(default_factory=list)
     # Số yêu cầu mỗi giây theo nguồn; nguồn không có trong bảng dùng mặc định ở `core.defaults`.
     metadata_rate_limits: dict[str, float] = Field(
         default_factory=lambda: dict(defaults.METADATA_RATE_LIMITS)
@@ -107,12 +143,26 @@ class Settings(BaseSettings):
     metadata_timeout_seconds: float = 15.0
     # Số tài liệu tham khảo S3 kiểm tra song song trong một lần chạy.
     reference_concurrency: int = 4
-    # Tra bản lưu trữ archive.org cho tài liệu web (FR-15); tắt vì màn hình đồng ý chưa nêu
-    # archive.org (QĐ-42).
-    web_archive_lookup: bool = False
+    # Tra bản lưu trữ archive.org cho tài liệu web (FR-15); màn hình đồng ý nêu archive.org từ
+    # 30/11/2026 (gỡ QĐ-42).
+    web_archive_lookup: bool = True
 
     # Giao diện web (spec web UI §7.10). Các giới hạn [ĐX] chốt sau SPK-05.
     storage_dir: Path = Path("var/storage")
+    # Backend lưu file (T-202): `local` ghi vào `storage_dir`; `s3` dùng bucket S3-compatible
+    # (AWS S3, MinIO, Cloudflare R2). Không đặt khóa truy cập: boto3 dùng chuỗi mặc định
+    # (biến AWS_*, IAM role của máy chủ).
+    storage_backend: Literal["local", "s3"] = "local"
+    s3_bucket: str | None = None
+    # Tiền tố khóa trong bucket (ví dụ `pilot`); rỗng: gốc bucket.
+    s3_prefix: str = ""
+    # Endpoint riêng cho MinIO/R2; None: AWS S3 theo `s3_region`.
+    s3_endpoint_url: str | None = None
+    s3_region: str | None = None
+    s3_access_key_id: str | None = None
+    s3_secret_access_key: SecretStr | None = None
+    # MinIO thường cần `path`; AWS và R2 dùng `auto`/`virtual`.
+    s3_addressing_style: Literal["auto", "path", "virtual"] = "auto"
     max_upload_bytes: int = 26_214_400
     max_text_chars: int = 50_000
     max_reference_chars: int = 20_000
@@ -124,10 +174,27 @@ class Settings(BaseSettings):
     login_max_failures_per_ip: int = 20
     login_window_minutes: int = 15
     # Người đồng ý trước mốc này phải đồng ý lại (FR-63); 24/11/2026: thêm nguồn tải bản mở
-    # (QĐ-43).
-    consent_text_updated_at: datetime = datetime(2026, 11, 24, tzinfo=UTC)
+    # (QĐ-43); 30/11/2026: kiểm tra URL tài liệu web và tra archive.org (FR-15).
+    consent_text_updated_at: datetime = datetime(2026, 11, 30, tzinfo=UTC)
     llm_provider_name: str | None = None
     llm_provider_policy_url: str | None = None
+    # Email (đặt lại mật khẩu, chức năng #5): `none` tắt quên mật khẩu qua email, `file` ghi
+    # `.eml` vào `mail_dir` (chỉ local), `smtp` gửi qua máy chủ SMTP.
+    mail_backend: Literal["none", "file", "smtp"] = "none"
+    mail_from: str | None = None
+    mail_dir: Path = Path("var/mail")
+    smtp_host: str | None = None
+    smtp_port: int = 587
+    smtp_username: str | None = None
+    smtp_password: SecretStr | None = None
+    smtp_security: Literal["starttls", "ssl", "none"] = "starttls"
+    smtp_timeout_seconds: float = 10.0
+    # URL công khai để dựng link trong email; None: `https://<domain>`, rồi localhost (local).
+    # Không bao giờ dựng từ header Host của request (password reset poisoning).
+    public_base_url: str | None = None
+    password_reset_ttl_minutes: int = 60
+    # Số lần yêu cầu đặt lại tối đa mỗi tài khoản mỗi giờ.
+    password_reset_max_per_hour: int = 3
     # IP của reverse proxy được tin X-Forwarded-For (phân tách bằng dấu phẩy); rỗng: không tin ai.
     trusted_proxies: str = "127.0.0.1"
     # Giới hạn mỗi IP mỗi phút (trong tiến trình, một process app); upload có hạn riêng chặt hơn.
@@ -147,6 +214,29 @@ class Settings(BaseSettings):
             key = self.anthropic_api_key
             return key is not None and bool(key.get_secret_value().strip())
         return bool(self.openai_base_url and self.openai_base_url.strip())
+
+    @property
+    def embedding_configured(self) -> bool:
+        return bool(self.embedding_base_url and self.embedding_base_url.strip())
+
+    @model_validator(mode="after")
+    def _embedding_base_url_valid(self) -> Self:
+        if self.embedding_configured and self.embedding_base_url is not None:
+            try:
+                base_url_authority(self.embedding_base_url)
+            except ValueError as exc:
+                raise ValueError(f"embedding_base_url: {exc}") from exc
+        return self
+
+    @model_validator(mode="after")
+    def _repository_urls_valid(self) -> Self:
+        for name in ("dspace_rest_urls", "dspace_opensearch_urls"):
+            for url in getattr(self, name):
+                try:
+                    base_url_authority(url)
+                except ValueError as exc:
+                    raise ValueError(f"{name}: {exc}") from exc
+        return self
 
     @model_validator(mode="after")
     def _llm_provider_consistent(self) -> Self:
@@ -181,21 +271,101 @@ class Settings(BaseSettings):
         return self
 
     @model_validator(mode="after")
-    def _pilot_no_placeholders(self) -> Self:
+    def _storage_backend_complete(self) -> Self:
+        from citeproof.storage import validate_key  # storage nhập settings: tránh vòng import
+
+        if self.s3_prefix:
+            try:
+                validate_key(self.s3_prefix)
+            except ValueError as exc:
+                raise ValueError("CITEPROOF_S3_PREFIX không hợp lệ") from exc
+        if self.storage_backend == "s3" and not (self.s3_bucket or "").strip():
+            raise ValueError("storage_backend=s3 cần CITEPROOF_S3_BUCKET")
+        key_id = self.s3_access_key_id
+        secret = self.s3_secret_access_key
+        given = [key_id is not None, secret is not None]
+        blank = (key_id is not None and not key_id.strip()) or (
+            secret is not None and not secret.get_secret_value().strip()
+        )
+        if any(given) and (not all(given) or blank):
+            # Một nửa khóa sẽ bị bỏ qua và boto3 lặng lẽ dùng danh tính mặc định của máy.
+            raise ValueError(
+                "đặt cả CITEPROOF_S3_ACCESS_KEY_ID lẫn CITEPROOF_S3_SECRET_ACCESS_KEY "
+                "(không rỗng), hoặc bỏ cả hai để dùng IAM role"
+            )
+        return self
+
+    @model_validator(mode="after")
+    def _mail_backend_complete(self) -> Self:
+        if self.mail_backend != "smtp":
+            return self
+        missing = [
+            self.env_var_name(name)
+            for name in ("smtp_host", "mail_from")
+            if not (getattr(self, name) or "").strip()
+        ]
+        if missing:
+            raise ValueError("mail_backend=smtp cần " + ", ".join(missing))
+        return self
+
+    def public_url(self) -> str:
+        """Gốc URL công khai để dựng link trong email, không có `/` cuối."""
+        if self.public_base_url and self.public_base_url.strip():
+            return self.public_base_url.strip().rstrip("/")
+        if self.domain and self.domain.strip():
+            return f"https://{self.domain.strip()}"
+        return "http://localhost:8000"
+
+    @model_validator(mode="after")
+    def _pilot_ready(self) -> Self:
+        """Pilot không khởi động khi thiếu cấu hình bắt buộc hoặc còn giá trị giữ chỗ (Q-03)."""
         if self.env != "pilot":
             return self
-        bad: list[str] = []
+        problems: list[str] = []
+        missing = sorted(self.env_var_name(name) for name in self._pilot_missing())
+        if missing:
+            problems.append("thiếu: " + ", ".join(missing))
+        placeholders: list[str] = []
         for name in type(self).model_fields:
             value = getattr(self, name)
             if isinstance(value, SecretStr):
                 value = value.get_secret_value()
             if isinstance(value, str) and _PLACEHOLDER in value:
-                bad.append(f"CITEPROOF_{name}".upper())
-        if bad:
-            raise ValueError(
-                "env=pilot còn giá trị giữ chỗ CHANGE_ME_ ở: " + ", ".join(sorted(bad))
-            )
+                placeholders.append(self.env_var_name(name))
+        if self.mail_backend == "file":
+            problems.append("CITEPROOF_MAIL_BACKEND=file chỉ dùng ở local")
+        if placeholders:
+            problems.append("còn giá trị giữ chỗ CHANGE_ME_ ở: " + ", ".join(sorted(placeholders)))
+        if problems:
+            raise ValueError("env=pilot " + "; ".join(problems))
         return self
+
+    def _pilot_missing(self) -> list[str]:
+        """Tên field bắt buộc ở pilot mà đang rỗng; PR sau thêm điều kiện vào đây."""
+        required: tuple[str, ...] = (
+            "llm_provider_name",
+            "llm_provider_policy_url",
+            "domain",
+            "postgres_password",
+        )
+        if self.embedding_configured:
+            required += ("embedding_provider_name", "embedding_provider_policy_url")
+        missing: list[str] = []
+        for name in required:
+            value = getattr(self, name)
+            if isinstance(value, SecretStr):
+                value = value.get_secret_value()
+            if value is None or (isinstance(value, str) and not value.strip()):
+                missing.append(name)
+        return missing
+
+    @classmethod
+    def env_var_name(cls, field_name: str) -> str:
+        """Tên biến môi trường của field: alias khi có, ngược lại `CITEPROOF_<FIELD>`."""
+        alias = cls.model_fields[field_name].validation_alias
+        if isinstance(alias, str):
+            return alias
+        return f"CITEPROOF_{field_name}".upper()
 
     def _require_tasks(self) -> None:
         missing = sorted(set(defaults.LLM_MODELS) - set(self.llm_models))

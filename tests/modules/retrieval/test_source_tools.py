@@ -222,3 +222,38 @@ async def test_verdict_check_accepts_escaped_quote(
     assert "p &lt; 0.05" in read.content and "R&amp;D" in read.content
     escaped = "significant (p &lt; 0.05) for R&amp;D teams"
     assert verdict_check(ss)(_verdict("SUPPORTED", [("chunk_1", escaped, "SUPPORTS")])) == []
+
+
+@pytest.mark.db
+async def test_source_search_hybrid_finds_paraphrase(
+    session_factory: SessionFactory, clean_db: None
+) -> None:
+    from citeproof.llm.cache import InMemoryCacheStore
+    from citeproof.llm.types import CacheMode, CallContext
+    from citeproof.modules.retrieval.embedding import CachedEmbedder
+    from citeproof.modules.retrieval.tools import VectorSearch
+    from tests.modules.retrieval.helpers import ConceptEmbedder, set_embeddings
+
+    bound = await add_source(session_factory, BOUND)
+    await set_embeddings(session_factory, bound)
+    ss = await open_source_session(session_factory, bound)
+    lexical_only = make_source_tools(session_factory, ss, _descriptions())
+    empty = _payload(await _search(lexical_only, query="kết nối tắt giữa các tầng"))
+    assert empty["results"] == []
+
+    embedder = CachedEmbedder(
+        ConceptEmbedder(),
+        InMemoryCacheStore(),
+        mode=CacheMode.READ_WRITE,
+        dimensions=None,
+        chunk_namespace=None,
+    )
+    ctx = CallContext(namespace="eval:mini@abc123", document_id=None, run_id=None, stage="S8")
+    hybrid = make_source_tools(
+        session_factory,
+        ss,
+        _descriptions(),
+        vector=VectorSearch(embedder=embedder, ctx=ctx, model="fake-embed"),
+    )
+    found = _payload(await _search(hybrid, query="kết nối tắt giữa các tầng", k=2))
+    assert found["results"][0]["chunk_id"] == "chunk_3"

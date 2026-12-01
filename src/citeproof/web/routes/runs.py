@@ -1,4 +1,4 @@
-"""Trang tiến độ, mảnh HTMX tự cập nhật, tiếp tục sau lỗi (spec web UI §7.4)."""
+"""Trang tiến độ, mảnh HTMX tự cập nhật, tiếp tục sau lỗi, hủy (spec web UI §7.4)."""
 
 from uuid import UUID
 
@@ -6,6 +6,7 @@ from fastapi import APIRouter, Request
 from fastapi.responses import RedirectResponse, Response
 
 from citeproof.core.enums import RunStatus
+from citeproof.core.errors import ConflictError
 from citeproof.core.settings import Settings
 from citeproof.pipeline.config import RunConfig, provider_changed
 from citeproof.services import reverify, runs_view
@@ -80,6 +81,18 @@ async def run_resume(
 ) -> Response:
     await runs_view.resume(db, settings, user=current.user, run_id=run_id)
     await db.commit()
+    return RedirectResponse(f"/runs/{run_id}", status_code=303)
+
+
+@router.post("/runs/{run_id}/cancel", dependencies=[Csrf])
+async def run_cancel(db: Db, current: UserDep, run_id: UUID) -> Response:
+    """Hủy lần chạy đang chờ/đang chạy; bấm muộn (đã kết thúc) chỉ quay lại trang tiến độ."""
+    try:
+        await runs_view.cancel(db, user=current.user, run_id=run_id)
+    except ConflictError:
+        await db.rollback()
+    else:
+        await db.commit()
     return RedirectResponse(f"/runs/{run_id}", status_code=303)
 
 

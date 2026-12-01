@@ -1,4 +1,4 @@
-"""Tiến độ một lần chạy, chi tiết kỹ thuật cho admin, tiếp tục sau lỗi (spec web UI §7.4).
+"""Tiến độ một lần chạy, chi tiết kỹ thuật cho admin, tiếp tục sau lỗi, hủy (spec web UI §7.4).
 
 Trạng thái từng bước suy ra từ bảng `jobs`; bước chưa có job là "pending".
 """
@@ -14,20 +14,21 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from citeproof.core import errors
 from citeproof.core.enums import JobStatus, RunStatus, StageName
-from citeproof.core.errors import NotFoundError
+from citeproof.core.errors import ConflictError, NotFoundError
 from citeproof.core.settings import Settings
 from citeproof.db.models import Document, Job, LLMCall, User, VerificationRun
 from citeproof.pipeline.config import RunConfig, ensure_same_provider
-from citeproof.pipeline.runs import resume_run
+from citeproof.pipeline.runs import cancel_run, resume_run
 from citeproof.services.documents import is_sample
 
-StepState = Literal["pending", "queued", "running", "done", "failed"]
+StepState = Literal["pending", "queued", "running", "done", "failed", "cancelled"]
 GENERIC_STAGE_ERROR = "Lỗi hệ thống ở bước này."
 _STATE: dict[str, StepState] = {
     JobStatus.QUEUED.value: "queued",
     JobStatus.RUNNING.value: "running",
     JobStatus.DONE.value: "done",
     JobStatus.FAILED.value: "failed",
+    JobStatus.CANCELLED.value: "cancelled",
 }
 _ACTIVE = {RunStatus.QUEUED, RunStatus.RUNNING}
 
@@ -70,6 +71,8 @@ class RunView:
     finished_at: datetime | None
     config: dict[str, Any]
     is_active: bool
+    # Lần chạy con (kiểm chứng lại một phần): trang tiến độ dẫn về báo cáo của lần chạy cha.
+    parent_run_id: UUID | None = None
 
 
 @dataclass(frozen=True)
@@ -148,6 +151,7 @@ async def get_run_view(session: AsyncSession, *, user: User, run_id: UUID) -> Ru
         finished_at=run.finished_at,
         config=dict(run.config or {}),
         is_active=status in _ACTIVE,
+        parent_run_id=run.parent_run_id,
     )
 
 
@@ -200,3 +204,13 @@ async def resume(session: AsyncSession, settings: Settings, *, user: User, run_i
             update(VerificationRun).where(VerificationRun.id == run.id).values(config=config)
         )
     await resume_run(session, run.id)
+
+
+async def cancel(session: AsyncSession, *, user: User, run_id: UUID) -> None:
+    """Hủy lần chạy của người dùng; đã hủy rồi thì thôi, đã kết thúc khác → `ConflictError`."""
+    run = await own_run(session, user=user, run_id=run_id)
+    if await cancel_run(session, run.id):
+        return
+    await session.refresh(run)
+    if RunStatus(run.status) != RunStatus.CANCELLED:
+        raise ConflictError("Lần kiểm tra đã kết thúc, không hủy được.", code="RUN_NOT_ACTIVE")

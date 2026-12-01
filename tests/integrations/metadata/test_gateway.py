@@ -371,6 +371,7 @@ async def test_factory_shares_limiters_and_resets_breakers(
         contact_email="ops@example.org",
         metadata_breaker_threshold=1,
         metadata_rate_limits={"crossref": 2.0},
+        vn_sources_enabled=False,
     )
     api = FakeApi(lambda request: httpx.Response(400))
     factory = make_gateway_factory(settings, api.client(), session_factory, sleep=_no_sleep)
@@ -415,3 +416,33 @@ async def test_openalex_key_never_logged(capsys: pytest.CaptureFixture[str]) -> 
     assert "oa-secret" not in err
     assert "private query" not in err
     assert "api_key" not in err
+
+
+async def test_uncached_sources_skip_the_metadata_cache() -> None:
+    from citeproof.core.domain import ParsedReference
+    from citeproof.integrations.metadata import InMemoryMetadataCache, MetadataGateway
+
+    class _Local:
+        name = "oai_index"
+
+        def __init__(self) -> None:
+            self.calls = 0
+
+        async def search(self, ref: ParsedReference, limit: int = 5) -> list:  # type: ignore[type-arg]
+            self.calls += 1
+            return []
+
+    local = _Local()
+    cache = InMemoryMetadataCache()
+    gateway = MetadataGateway(
+        {"oai_index": local},  # type: ignore[dict-item]
+        cache,
+        {},
+        breaker_threshold=3,
+        sleep=_no_sleep,
+        uncached=frozenset({"oai_index"}),
+    )
+    ref = ParsedReference(title="Đặc điểm ngữ âm")
+    await gateway.search("oai_index", ref)
+    await gateway.search("oai_index", ref)
+    assert local.calls == 2

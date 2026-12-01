@@ -251,3 +251,16 @@ async def test_needs_consent(
         await s.commit()
         await s.refresh(user)
         assert not auth.needs_consent(user, settings)
+
+
+@pytest.mark.db
+@pytest.mark.parametrize(
+    "address", ["a@b.vn, c@d.vn", "a@b.vn;c@d.vn", "a b@c.vn", "a@b.vn\r\nBcc: x@y.vn", "<a@b.vn>"]
+)
+async def test_create_user_rejects_addresses_that_are_not_one_mailbox(
+    session_factory: async_sessionmaker[AsyncSession], clean_db: None, address: str
+) -> None:
+    async with session_factory() as s:
+        with pytest.raises(InputError) as exc:
+            await auth.create_user(s, email=address, password="mat-khau-du-dai", display_name="X")
+    assert exc.value.code == "INVALID_EMAIL"

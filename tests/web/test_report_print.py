@@ -103,3 +103,96 @@ async def test_report_page_links_to_print_version(
     run_id = await sample_run(client, session_factory)
     html = (await client.get(f"/runs/{run_id}/report")).text
     assert f'href="/runs/{run_id}/report.html"' in html and "Tải bản in" in html
+
+
+def _pdf_text(data: bytes) -> str:
+    import pypdfium2 as pdfium
+
+    pdf = pdfium.PdfDocument(data)
+    try:
+        return "\n".join(page.get_textpage().get_text_range() for page in pdf)
+    finally:
+        pdf.close()
+
+
+@pytest.mark.db
+async def test_pdf_export_download(
+    client: httpx.AsyncClient, session_factory: SessionFactory
+) -> None:
+    run_id = await sample_run(client, session_factory)
+    response = await client.get(f"/runs/{run_id}/report.pdf")
+    assert response.status_code == 200
+    assert response.headers["content-type"] == "application/pdf"
+    assert response.headers["content-disposition"] == (
+        f'attachment; filename="citeproof-{str(run_id)[:8]}.pdf"'
+    )
+    assert response.headers["cache-control"] == "no-store"
+    assert response.content.startswith(b"%PDF-")
+
+
+@pytest.mark.db
+async def test_pdf_contains_same_sections_as_html(
+    client: httpx.AsyncClient, session_factory: SessionFactory
+) -> None:
+    run_id = await sample_run(client, session_factory)
+    markdown = (await client.get(f"/runs/{run_id}/report.md")).text
+    text = " ".join(_pdf_text((await client.get(f"/runs/{run_id}/report.pdf")).content).split())
+    title = re.search(r"^# Báo cáo kiểm tra trích dẫn: (.+)$", markdown, re.M)
+    assert title is not None and title.group(1) in text
+    for heading in ("Tổng quan", "Tài liệu tham khảo", "Nhận định", "Còn thiếu"):
+        assert heading in text, heading
+    for quote in (ln[2:] for ln in markdown.splitlines() if ln.startswith("> ")):
+        assert " ".join(quote.split())[:40] in text, quote
+    assert "Quay lại báo cáo" not in text
+
+
+@pytest.mark.db
+async def test_pdf_authorization(
+    client: httpx.AsyncClient, session_factory: SessionFactory
+) -> None:
+    run_id = await sample_run(client, session_factory, email="a@b.vn")
+    client.cookies.clear()
+    await login(client, session_factory, email="b@b.vn")
+    assert (await client.get(f"/runs/{run_id}/report.pdf")).status_code == 404
+
+
+@pytest.mark.db
+async def test_report_head_has_pdf_button(
+    client: httpx.AsyncClient, session_factory: SessionFactory
+) -> None:
+    run_id = await sample_run(client, session_factory)
+    html = (await client.get(f"/runs/{run_id}/report")).text
+    assert f'href="/runs/{run_id}/report.pdf"' in html
+
+
+@pytest.mark.db
+async def test_pdf_busy_returns_503_with_retry_after(
+    client: httpx.AsyncClient, session_factory: SessionFactory, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from citeproof.services import report_pdf
+
+    run_id = await sample_run(client, session_factory)
+    monkeypatch.setattr(report_pdf, "PDF_MAX_PENDING", 0)
+    response = await client.get(f"/runs/{run_id}/report.pdf")
+    assert response.status_code == 503
+    assert response.headers["retry-after"] == "30"
+
+
+@pytest.mark.db
+async def test_pdf_render_runs_without_holding_a_db_connection(
+    client: httpx.AsyncClient, session_factory: SessionFactory, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from citeproof.web.routes import report as report_routes
+
+    run_id = await sample_run(client, session_factory)
+    engine = client._transport.app.state.engine  # type: ignore[attr-defined]
+    seen: list[int] = []
+
+    async def fake_render(html: str) -> bytes:
+        seen.append(engine.sync_engine.pool.checkedout())
+        return b"%PDF-fake"
+
+    monkeypatch.setattr(report_routes, "render_pdf", fake_render)
+    response = await client.get(f"/runs/{run_id}/report.pdf")
+    assert response.status_code == 200
+    assert seen == [0]

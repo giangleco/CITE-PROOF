@@ -4,6 +4,7 @@ import pytest
 
 from citeproof.core.enums import LLMTask
 from citeproof.core.settings import Settings, get_settings
+from tests.pilot import PILOT_REQUIRED
 
 
 def test_settings_read_prefixed_env(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -76,9 +77,9 @@ def test_get_settings_is_cached() -> None:
 
 def test_secure_cookies_default_by_env() -> None:
     assert Settings(env="local").secure_cookies() is False
-    assert Settings(env="pilot").secure_cookies() is True
+    assert Settings(env="pilot", **PILOT_REQUIRED).secure_cookies() is True
     assert Settings(env="local", cookie_secure=True).secure_cookies() is True
-    assert Settings(env="pilot", cookie_secure=False).secure_cookies() is False
+    assert Settings(env="pilot", cookie_secure=False, **PILOT_REQUIRED).secure_cookies() is False
 
 
 def test_web_settings_defaults() -> None:
@@ -142,7 +143,7 @@ def test_reference_check_settings_defaults(monkeypatch: pytest.MonkeyPatch) -> N
         monkeypatch.delenv(f"CITEPROOF_{name}", raising=False)
     s = Settings(_env_file=None)  # type: ignore[call-arg]
     assert s.reference_concurrency == 4
-    assert s.web_archive_lookup is False  # QĐ-42: chưa nêu archive.org trên màn hình đồng ý
+    assert s.web_archive_lookup is True  # FR-15: màn hình đồng ý đã nêu archive.org
 
 
 def test_semantic_scholar_key_is_secret(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -169,5 +170,5 @@ def test_source_and_consent_defaults(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.delenv("CITEPROOF_CONSENT_TEXT_UPDATED_AT", raising=False)
     s = Settings(_env_file=None)  # type: ignore[call-arg]
     assert s.max_source_bytes == 31_457_280
-    # Màn hình đồng ý thêm nguồn tải bản mở (QĐ-43): người đồng ý trước mốc này đồng ý lại.
-    assert s.consent_text_updated_at == datetime(2026, 11, 24, tzinfo=UTC)
+    # Màn hình đồng ý thêm archive.org (FR-15): người đồng ý trước mốc này đồng ý lại.
+    assert s.consent_text_updated_at == datetime(2026, 11, 30, tzinfo=UTC)

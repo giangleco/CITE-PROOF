@@ -2,6 +2,7 @@
 
 import logging
 from pathlib import Path
+from typing import Any
 from urllib.parse import quote
 
 from fastapi import FastAPI, Request
@@ -26,6 +27,7 @@ logger = logging.getLogger(__name__)
 
 STATIC_DIR = Path(__file__).parent / "static"
 _FORM_OVERHEAD_BYTES = 1_048_576
+_API_INVALID_MESSAGE = "Dữ liệu gửi lên không hợp lệ; xem `details.errors` (loc, type)."
 
 _ERROR_PAGES: dict[int, tuple[str, str]] = {
     400: ("Yêu cầu không hợp lệ", "Dữ liệu gửi lên không đúng. Quay lại trang trước và thử lại."),
@@ -72,13 +74,23 @@ def _api_code(status: int) -> str:
     )
 
 
-def error_response(request: Request, status: int, message: str | None = None) -> Response:
+def error_response(
+    request: Request,
+    status: int,
+    message: str | None = None,
+    code: str | None = None,
+    details: dict[str, Any] | None = None,
+) -> Response:
     title, default = _ERROR_PAGES.get(status, _ERROR_PAGES[500])
     if _is_api(request):
         return JSONResponse(
             status_code=status,
             content={
-                "error": {"code": _api_code(status), "message": message or default, "details": {}}
+                "error": {
+                    "code": code or _api_code(status),
+                    "message": message or default,
+                    "details": details or {},
+                }
             },
         )
     from citeproof.web.rendering import render
@@ -109,22 +121,28 @@ def _install_handlers(app: FastAPI) -> None:
 
     @app.exception_handler(LoginRequired)
     async def login_required(request: Request, exc: LoginRequired) -> Response:
+        if _is_api(request):  # REST API: JSON 401, không chuyển hướng tới trang đăng nhập
+            return error_response(request, 401, code="UNAUTHENTICATED")
         return _redirect(request, _with_next("/login", request))
 
     @app.exception_handler(ConsentRequired)
     async def consent_required(request: Request, exc: ConsentRequired) -> Response:
+        if _is_api(request):
+            message = "Cần đồng ý điều khoản dữ liệu (POST /api/v1/me/consent)."
+            return error_response(request, 403, message, code="CONSENT_REQUIRED")
         return _redirect(request, _with_next("/consent", request))
 
     @app.exception_handler(CsrfError)
     async def csrf_failed(request: Request, exc: CsrfError) -> Response:
-        return error_response(request, 403)
+        return error_response(request, 403, code="CSRF_FAILED")
 
     @app.exception_handler(CiteProofError)
     async def domain_error(request: Request, exc: CiteProofError) -> Response:
         for cls, status in _STATUS_BY_ERROR:
             if isinstance(exc, cls):
                 message = str(exc) or None if status != 404 else None
-                return error_response(request, status, message)
+                code = exc.code if status != 404 and _is_api(request) else None
+                return error_response(request, status, message, code=code)
         logger.error("unhandled_domain_error", extra={"error_type": type(exc).__name__})
         return error_response(request, 500)
 
@@ -134,6 +152,12 @@ def _install_handlers(app: FastAPI) -> None:
 
     @app.exception_handler(RequestValidationError)
     async def validation_error(request: Request, exc: RequestValidationError) -> Response:
+        if _is_api(request):
+            # Chỉ vị trí và loại lỗi; không trả lại `input` (có thể là mật khẩu, nội dung bài).
+            errors = [
+                {"loc": list(e.get("loc", ())), "type": e.get("type", "")} for e in exc.errors()
+            ]
+            return error_response(request, 400, _API_INVALID_MESSAGE, details={"errors": errors})
         return error_response(request, 400)
 
     @app.exception_handler(Exception)
@@ -154,7 +178,7 @@ def mount_web(app: FastAPI, settings: Settings) -> None:
     app.mount("/static", StaticFiles(directory=STATIC_DIR), name="static")
     _install_handlers(app)
     for router in ROUTERS:
-        app.include_router(router)
+        app.include_router(router, include_in_schema=False)  # trang HTML: không thuộc REST API
     app.add_middleware(
         BodyLimitMiddleware,
         max_bytes=settings.max_upload_bytes + _FORM_OVERHEAD_BYTES,

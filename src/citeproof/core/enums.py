@@ -166,6 +166,8 @@ class JobStatus(StrEnum):
     RUNNING = "RUNNING"
     DONE = "DONE"
     FAILED = "FAILED"
+    # Lần chạy bị người dùng hủy: job không bao giờ được nhận lại hay chạy tiếp.
+    CANCELLED = "CANCELLED"
 
 
 class AgentName(StrEnum):

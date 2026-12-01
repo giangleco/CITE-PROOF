@@ -10,6 +10,17 @@
     </select>
     <p class="help">Chỉ nghiên cứu viên thấy lựa chọn này. Người dùng thường luôn chạy V2.</p>
   </div>
+  <div class="field">
+    <label for="cross_lingual">Chế độ xuyên ngôn ngữ</label>
+    <select id="cross_lingual" name="cross_lingual">
+      <option value="X2" selected>X2: dịch nhận định sang tiếng Anh trước khi tìm bằng chứng</option>
+      <option value="X1">X1: tìm bằng chứng trực tiếp, không dịch</option>
+    </select>
+  </div>
+  <div class="field">
+    <label class="check"><input type="checkbox" name="resolver"> <span>Bật Agent A1 tra cứu lại tài liệu tham khảo chưa tìm thấy</span></label>
+    <p class="help">A1 chỉ chạy khi đã cấu hình nhà cung cấp LLM, và làm tăng chi phí của lần chạy.</p>
+  </div>
   {% endif %}
   {% if env == 'local' %}
   <fieldset class="demo">

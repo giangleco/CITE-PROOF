@@ -26,11 +26,14 @@ from citeproof.core.domain import ParsedReference, normalize_doi
 from citeproof.core.enums import MetadataOutcome
 from citeproof.core.errors import ExternalServiceError, InternalError, RetryableError
 from citeproof.core.settings import Settings
-from citeproof.integrations.metadata.base import SOURCES, MetadataConnector, search_fields
+from citeproof.integrations.metadata.base import MetadataConnector, search_fields
 from citeproof.integrations.metadata.breaker import CircuitBreaker
 from citeproof.integrations.metadata.cache import LookupCache, MetadataCache
+from citeproof.integrations.metadata.core_api import CoreConnector
 from citeproof.integrations.metadata.crossref import CrossrefConnector
+from citeproof.integrations.metadata.dspace import DSpaceOpenSearchConnector, DSpaceRestConnector
 from citeproof.integrations.metadata.models import WorkRecord
+from citeproof.integrations.metadata.oai_index import OaiIndexConnector
 from citeproof.integrations.metadata.openalex import OpenAlexConnector
 from citeproof.integrations.metadata.ratelimit import RateLimiter
 from citeproof.integrations.metadata.semantic_scholar import SemanticScholarConnector
@@ -68,8 +71,11 @@ class MetadataGateway:
         *,
         breaker_threshold: int,
         sleep: Sleep = asyncio.sleep,
+        uncached: frozenset[str] = frozenset(),
     ) -> None:
         self._connectors = dict(connectors)
+        # Nguồn cục bộ (chỉ mục OAI): tra thẳng DB, không giữ kết quả cũ trong `metadata_cache`.
+        self._uncached = uncached
         self._cache = cache
         self._limiters = limiters
         self._breakers = {name: CircuitBreaker(breaker_threshold) for name in self._connectors}
@@ -137,7 +143,8 @@ class MetadataGateway:
         payload = {"op": op, "args": dict(args)}
         # Cache trước ngắt mạch: kết quả đã lưu không cần gọi nguồn nên vẫn dùng được khi nguồn
         # đang bị ngắt; chỉ lần không trúng cache mới xét bộ ngắt mạch.
-        cached = await self._cache.get(source, payload)
+        cache = source not in self._uncached
+        cached = await self._cache.get(source, payload) if cache else None
         if cached is not None and cached.outcome in _STATUS:
             return LookupOutcome(source, _STATUS[cached.outcome], cached.records)
         breaker = self._breakers[source]
@@ -157,7 +164,8 @@ class MetadataGateway:
             return LookupOutcome(source, "error", [])
         breaker.record_success()
         outcome = MetadataOutcome.OK if records else MetadataOutcome.NOT_FOUND
-        await self._cache.put(source, payload, outcome, records)
+        if cache:
+            await self._cache.put(source, payload, outcome, records)
         return LookupOutcome(source, _STATUS[outcome], records)
 
     async def _call_with_retries(
@@ -215,12 +223,13 @@ def make_gateway_factory(
             http, api_key=_secret(settings.semantic_scholar_api_key), timeout_s=timeout_s
         ),
     }
+    connectors.update(_vn_connectors(settings, http, timeout_s, session_factory))
     limiters = {
         name: RateLimiter(
-            settings.metadata_rate_limits.get(name, defaults.METADATA_RATE_LIMITS[name]),
+            settings.metadata_rate_limits.get(name, _default_rate(name)),
             sleep=sleep,
         )
-        for name in SOURCES
+        for name in connectors
     }
     cache = MetadataCache(
         session_factory,
@@ -237,9 +246,44 @@ def make_gateway_factory(
             limiters,
             breaker_threshold=settings.metadata_breaker_threshold,
             sleep=sleep,
+            uncached=frozenset({"oai_index"} & set(connectors)),
         )
 
     return factory
+
+
+def _default_rate(name: str) -> float:
+    if name in defaults.METADATA_RATE_LIMITS:
+        return defaults.METADATA_RATE_LIMITS[name]
+    return defaults.VN_SOURCE_RATE_LIMITS[name.split(":", 1)[0]]
+
+
+def _vn_connectors(
+    settings: Settings,
+    http: httpx.AsyncClient,
+    timeout_s: float,
+    session_factory: async_sessionmaker[AsyncSession],
+) -> dict[str, MetadataConnector]:
+    """Nguồn trong nước đang bật (chức năng #2), sau ba nguồn chính trong thứ tự của gateway.
+
+    Chỉ mục OAI cục bộ đứng đầu: không gọi mạng nên tra trước các kho trực tuyến.
+    """
+    if not settings.vn_sources_enabled:
+        return {}
+    email = settings.contact_email
+    found: dict[str, MetadataConnector] = {}
+    if settings.oai_endpoints:
+        found["oai_index"] = OaiIndexConnector(session_factory)
+    for url in settings.dspace_rest_urls:
+        rest = DSpaceRestConnector(http, url, contact_email=email, timeout_s=timeout_s)
+        found.setdefault(rest.name, rest)
+    for url in settings.dspace_opensearch_urls:
+        feed = DSpaceOpenSearchConnector(http, url, contact_email=email, timeout_s=timeout_s)
+        found.setdefault(feed.name, feed)
+    key = _secret(settings.core_api_key)
+    if key and key.strip():
+        found["core"] = CoreConnector(http, api_key=key, contact_email=email, timeout_s=timeout_s)
+    return found
 
 
 def _secret(value: SecretStr | None) -> str | None:

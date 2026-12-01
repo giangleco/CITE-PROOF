@@ -88,6 +88,8 @@ def render(
         "current": current,
         "csrf_token": csrf,
         "env": settings.env,
+        # Link "Quên mật khẩu?" chỉ hiện khi có cách gửi email (chức năng #5).
+        "mail_enabled": settings.mail_backend != "none",
         "nav": nav,
         **(context or {}),
     }
@@ -102,3 +104,9 @@ def render(
             path="/",
         )
     return response
+
+
+def render_print_html(context: dict[str, Any], *, pdf: bool = False) -> str:
+    """HTML của bản in báo cáo ngoài request; `pdf` đổi sang kiểu chữ cho WeasyPrint (FR-53)."""
+    template = templates.env.get_template("pages/report_print.html")
+    return template.render({**context, "pdf": pdf})

@@ -24,6 +24,7 @@ from citeproof.pipeline.demo import DemoStage
 from citeproof.pipeline.registry import build_registry
 from citeproof.services import documents
 from citeproof.storage import LocalStorage
+from tests.pilot import PILOT_REQUIRED
 from tests.pipeline.helpers import drain, make_test_deps, metadata_not_found, pipeline_settings
 from tests.services.helpers import new_user
 
@@ -31,6 +32,9 @@ SessionFactory = async_sessionmaker[AsyncSession]
 
 
 def _settings(tmp_path: Path, **overrides: Any) -> Settings:
+    overrides = {"vn_sources_enabled": False, **overrides}
+    if overrides.get("env") == "pilot":
+        overrides = {**PILOT_REQUIRED, **overrides}
     return Settings(_env_file=None, storage_dir=tmp_path / "storage", **overrides)  # type: ignore[call-arg]
 
 

@@ -50,3 +50,33 @@ class LoginAttempt(IdCreatedMixin, Base):
     email_norm: Mapped[str] = mapped_column(Text)
     ip: Mapped[str] = mapped_column(Text)
     succeeded: Mapped[bool]
+
+
+class PasswordResetToken(IdCreatedMixin, Base):
+    """Token đặt lại mật khẩu qua email (chức năng #5): chỉ lưu SHA-256, dùng một lần."""
+
+    __tablename__ = "password_reset_tokens"
+
+    token_hash: Mapped[str] = mapped_column(Text, unique=True)
+    user_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), index=True
+    )
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    used_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class ApiToken(IdCreatedMixin, Base):
+    """Token API cá nhân (`Authorization: Bearer cp_…`, chức năng #10): chỉ lưu SHA-256."""
+
+    __tablename__ = "api_tokens"
+
+    user_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), index=True
+    )
+    name: Mapped[str] = mapped_column(Text)
+    token_hash: Mapped[str] = mapped_column(Text, unique=True)
+    # 8 ký tự sau `cp_`, để người dùng nhận ra token trong danh sách.
+    token_prefix: Mapped[str] = mapped_column(Text)
+    last_used_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))

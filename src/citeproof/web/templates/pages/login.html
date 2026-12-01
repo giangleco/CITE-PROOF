@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "partials/ui.html" import badge, csrf, field_error %}
+{% from "partials/ui.html" import badge, csrf, field_error, notice %}
 {% block title %}Đăng nhập | CiteProof{% endblock %}
 {% block content %}
 <div class="gate">
@@ -16,6 +16,7 @@
     {{ csrf(csrf_token) }}
     <input type="hidden" name="next" value="{{ next }}">
     <h2 class="m0">Đăng nhập</h2>
+    {% if reset_done %}{{ notice("Đã đặt mật khẩu mới. Hãy đăng nhập bằng mật khẩu này.") }}{% endif %}
     <div class="field{% if error %} invalid{% endif %}">
       <label for="email">Email</label>
       <input id="email" name="email" type="email" autocomplete="email" required value="{{ email }}">
@@ -26,6 +27,7 @@
       {{ field_error(error) }}
     </div>
     <button class="btn primary" type="submit">Đăng nhập</button>
+    {% if mail_enabled %}<p class="small m0"><a href="/password/forgot">Quên mật khẩu?</a></p>{% endif %}
     <p class="small muted m0">Lần đầu dùng? <a href="/register">Đăng ký bằng mã mời</a> mà nhóm thử nghiệm gửi cho bạn.</p>
   </form>
 </div>

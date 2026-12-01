@@ -191,6 +191,7 @@ SOURCE_IN_USE = (
 UPLOAD_BUTTON = "Tải lên"
 DISCARD_BUTTON = "Xóa tệp này"
 PRINT_EXPORT_BUTTON = "Tải bản in"
+PDF_EXPORT_BUTTON = "Tải PDF"
 REVERIFY_BUTTON = "Kiểm chứng lại các tài liệu đã tải"
 RETRY_LOOKUPS_BUTTON = "Tra lại các tài liệu lỗi kết nối"
 NO_NEW_UPLOADS = (
@@ -215,4 +216,16 @@ def warning_text(code: str, detail: Mapping[str, Any]) -> str:
 
 
 def source_name(code: str) -> str:
-    return SOURCES.get(code, code)
+    """Tên hiển thị của nguồn tra cứu; nguồn trong nước kèm host (`dspace:<host>`…)."""
+    if code in SOURCES:
+        return SOURCES[code]
+    kind, _, host = code.partition(":")
+    if kind == "dspace" and host:
+        return f"Kho DSpace {host}"
+    if kind == "opensearch" and host:
+        return f"Kho số {host}"
+    if code == "core":
+        return "CORE"
+    if code == "oai_index":
+        return "Chỉ mục tạp chí trong nước (OAI-PMH)"
+    return code

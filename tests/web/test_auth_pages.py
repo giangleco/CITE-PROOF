@@ -5,9 +5,17 @@ import pytest
 from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
+from citeproof.core.settings import Settings
 from citeproof.db.models import User, WebSession
 from citeproof.services import auth
-from tests.web.conftest import PASSWORD, csrf_token_in, login, make_account, page_csrf
+from tests.web.conftest import (
+    PASSWORD,
+    client_for,
+    csrf_token_in,
+    login,
+    make_account,
+    page_csrf,
+)
 
 SessionFactory = async_sessionmaker[AsyncSession]
 
@@ -139,14 +147,33 @@ async def test_consent_needs_checkbox(
 
 
 @pytest.mark.db
-async def test_consent_page_mentions_sources_and_placeholder_provider(
+async def test_consent_page_mentions_sources_without_provider_placeholder(
     client: httpx.AsyncClient, session_factory: SessionFactory
 ) -> None:
     await login(client, session_factory, consented=False)
     html = (await client.get("/consent")).text
-    for word in ("Crossref", "OpenAlex", "Semantic Scholar", "[chưa chốt nhà cung cấp]"):
+    for word in ("Crossref", "OpenAlex", "Semantic Scholar"):
         assert word in html
+    assert "chưa chốt" not in html
+    assert "nhà cung cấp mô hình ngôn ngữ để đánh giá" in html
     assert "huấn luyện" not in html
+
+
+@pytest.mark.db
+async def test_consent_page_names_configured_provider_and_policy(
+    web_settings: Settings, clean_db: None, session_factory: SessionFactory
+) -> None:
+    named = web_settings.model_copy(
+        update={
+            "llm_provider_name": "FPT AI Factory",
+            "llm_provider_policy_url": "https://fptcloud.com/privacy-policy",
+        }
+    )
+    async with client_for(named) as client:
+        await login(client, session_factory, consented=False)
+        html = (await client.get("/consent")).text
+    assert "nhà cung cấp mô hình ngôn ngữ FPT AI Factory để đánh giá" in html
+    assert 'href="https://fptcloud.com/privacy-policy"' in html
 
 
 @pytest.mark.db
@@ -161,6 +188,36 @@ async def test_consent_mentions_open_access_sources(
     ) in html
     for word in ("Unpaywall", "arXiv", "ACL Anthology"):
         assert word in html
+
+
+@pytest.mark.db
+async def test_consent_mentions_archive_org_and_url_check(
+    client: httpx.AsyncClient, session_factory: SessionFactory
+) -> None:
+    await login(client, session_factory, consented=False)
+    html = (await client.get("/consent")).text
+    assert (
+        "Địa chỉ web (URL) của tài liệu tham khảo dạng trang web được truy cập trực tiếp để "
+        "kiểm tra còn hoạt động, và được gửi tới archive.org (Wayback Machine) để tìm bản "
+        "lưu trữ."
+    ) in html
+
+
+@pytest.mark.db
+async def test_consent_given_before_archive_text_is_asked_again(
+    client: httpx.AsyncClient, session_factory: SessionFactory
+) -> None:
+    user = await login(client, session_factory)
+    async with session_factory() as s:
+        await s.execute(
+            update(User)
+            .where(User.id == user.id)
+            .values(consent_llm_at=datetime(2026, 11, 29, 12, 0, tzinfo=UTC))
+        )
+        await s.commit()
+    response = await client.get("/documents/new")
+    assert response.status_code == 303
+    assert response.headers["location"] == "/consent?next=%2Fdocuments%2Fnew"
 
 
 @pytest.mark.db
@@ -226,3 +283,45 @@ async def test_root_redirects(client: httpx.AsyncClient) -> None:
     response = await client.get("/")
     assert response.status_code == 303
     assert response.headers["location"] == "/documents"
+
+
+@pytest.mark.db
+async def test_consent_mentions_embedding_provider_only_when_configured(
+    client: httpx.AsyncClient,
+    web_settings: Settings,
+    clean_db: None,
+    session_factory: SessionFactory,
+) -> None:
+    await login(client, session_factory, consented=False)
+    assert "tìm kiếm ngữ nghĩa" not in (await client.get("/consent")).text
+    enabled = web_settings.model_copy(
+        update={
+            "embedding_base_url": "https://emb.example.org/v1",
+            "embedding_provider_name": "FPT AI Factory",
+            "embedding_provider_policy_url": "https://fptcloud.com/privacy-policy",
+        }
+    )
+    async with client_for(enabled) as other:
+        await login(other, session_factory, email="e@b.vn", consented=False)
+        html = (await other.get("/consent")).text
+    assert "tạo vector tìm kiếm ngữ nghĩa" in html
+    assert "FPT AI Factory" in html
+    assert "kể cả tệp bạn tải lên" in html
+
+
+@pytest.mark.db
+async def test_consent_lists_domestic_repositories(
+    client: httpx.AsyncClient,
+    web_settings: Settings,
+    clean_db: None,
+    session_factory: SessionFactory,
+) -> None:
+    await login(client, session_factory, consented=False)
+    assert "trong nước" not in (await client.get("/consent")).text
+    enabled = web_settings.model_copy(update={"vn_sources_enabled": True})
+    async with client_for(enabled) as other:
+        await login(other, session_factory, email="vn@b.vn", consented=False)
+        html = (await other.get("/consent")).text
+    assert "kho luận văn và tạp chí trong nước" in html
+    assert "repository.vnu.edu.vn" in html
+    assert "Tên bài và năm của tài liệu tham khảo tiếng Việt" in html

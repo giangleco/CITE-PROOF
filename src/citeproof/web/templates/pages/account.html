@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "partials/ui.html" import csrf, field_error %}
+{% from "partials/ui.html" import csrf, field_error, notice %}
 {% block title %}Tài khoản | CiteProof{% endblock %}
 {% block content %}
 <div class="narrow stack">
@@ -11,6 +11,73 @@
       <dt>Vai trò</dt><dd>{{ 'Nghiên cứu viên' if current.is_admin else 'Người dùng' }}</dd>
       <dt>Đồng ý dữ liệu</dt><dd>{{ current.user.consent_llm_at | vn_time if current.user.consent_llm_at else 'Chưa đồng ý' }}</dd>
     </dl>
+  </div>
+  <form class="panel form" method="post" action="/account/password">
+    {{ csrf(csrf_token) }}
+    <h2 class="m0">Đổi mật khẩu</h2>
+    {% if password_changed %}{{ notice("Đã đổi mật khẩu. Các thiết bị khác đã được đăng xuất.") }}{% endif %}
+    <div class="field{% if password_error %} invalid{% endif %}">
+      <label for="current_password">Mật khẩu hiện tại</label>
+      <input id="current_password" name="current_password" type="password" autocomplete="current-password" required>
+    </div>
+    <div class="field{% if password_error %} invalid{% endif %}">
+      <label for="new_password">Mật khẩu mới (ít nhất 10 ký tự)</label>
+      <input id="new_password" name="password" type="password" autocomplete="new-password" minlength="10" required>
+    </div>
+    <div class="field{% if password_error %} invalid{% endif %}">
+      <label for="password_confirm">Nhập lại mật khẩu mới</label>
+      <input id="password_confirm" name="password_confirm" type="password" autocomplete="new-password" minlength="10" required>
+      {{ field_error(password_error) }}
+    </div>
+    <div class="row"><button class="btn primary" type="submit">Đổi mật khẩu</button></div>
+  </form>
+  <div class="panel form">
+    <h2 class="m0">Token API</h2>
+    <p class="m0 lede">Dùng cho công cụ hoặc ứng dụng khác gọi REST API <code>/api/v1</code> với header <code>Authorization: Bearer &lt;token&gt;</code>. Token có toàn quyền như tài khoản của bạn; thu hồi ngay khi không dùng.</p>
+    {% if new_token %}
+    <div class="notice">Token mới, chỉ hiện một lần ở đây; hệ thống không lưu token gốc.</div>
+    <p class="m0"><code class="api-token">{{ new_token }}</code></p>
+    {% endif %}
+    {% if tokens %}
+    <table class="doc-table">
+      <thead><tr><th scope="col">Tên</th><th scope="col">Bắt đầu bằng</th><th scope="col">Tạo lúc</th><th scope="col">Dùng gần nhất</th><th scope="col">Hết hạn</th><th scope="col"><span class="sr">Thao tác</span></th></tr></thead>
+      <tbody>
+      {% for t in tokens %}
+        <tr>
+          <td>{{ t.name }}</td>
+          <td class="id">cp_{{ t.token_prefix }}…</td>
+          <td class="muted small">{{ t.created_at | vn_time }}</td>
+          <td class="muted small">{{ t.last_used_at | vn_time if t.last_used_at else 'Chưa dùng' }}</td>
+          <td class="muted small">{{ t.expires_at | vn_time if t.expires_at else 'Không hết hạn' }}</td>
+          <td class="cell-actions">
+            <form method="post" action="/account/tokens/{{ t.id }}/revoke">
+              {{ csrf(csrf_token) }}
+              <button class="btn small ghost" type="submit">Thu hồi</button>
+            </form>
+          </td>
+        </tr>
+      {% endfor %}
+      </tbody>
+    </table>
+    {% endif %}
+    <form class="form" method="post" action="/account/tokens">
+      {{ csrf(csrf_token) }}
+      <div class="field{% if token_error %} invalid{% endif %}">
+        <label for="token_name">Tên token</label>
+        <input id="token_name" name="name" type="text" maxlength="100" required>
+      </div>
+      <div class="field">
+        <label for="token_days">Thời hạn</label>
+        <select id="token_days" name="days">
+          <option value="30">30 ngày</option>
+          <option value="90" selected>90 ngày</option>
+          <option value="365">1 năm</option>
+          <option value="0">Không hết hạn</option>
+        </select>
+        {{ field_error(token_error) }}
+      </div>
+      <div class="row"><button class="btn" type="submit">Tạo token</button></div>
+    </form>
   </div>
   <form class="panel form" method="post" action="/account/delete">
     {{ csrf(csrf_token) }}

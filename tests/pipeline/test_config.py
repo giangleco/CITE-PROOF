@@ -170,6 +170,22 @@ def test_resolve_enables_a2_only_for_agentic_variants(variant: Verifier, a2_enab
     assert cfg.agents[A1].enabled is False
 
 
+def test_resolve_freezes_cross_lingual_and_resolver() -> None:
+    cfg = RunConfig.resolve(
+        _settings(), variant=Verifier.V2, cross_lingual="X1", resolver_enabled=True
+    )
+    assert cfg.cross_lingual == "X1"
+    assert cfg.agents[A1].enabled is True
+    assert cfg.agents[A2].enabled is False
+    assert RunConfig.load(cfg.model_dump(mode="json")) == cfg
+
+
+def test_resolve_defaults_to_x2_without_resolver() -> None:
+    cfg = RunConfig.resolve(_settings(), variant=Verifier.V2)
+    assert cfg.cross_lingual == "X2"
+    assert cfg.agents[A1].enabled is False
+
+
 def test_resolved_config_round_trips_through_json() -> None:
     cfg = RunConfig.resolve(
         _settings(), variant=Verifier.V2_A2, demo={"step_delay_s": 0}, scope=_scope(uuid.uuid4())
@@ -265,3 +281,30 @@ async def test_load_run_info_missing_run(session_factory: SessionFactory, clean_
     async with session_factory() as session:
         with pytest.raises(NotFoundError):
             await load_run_info(session, uuid.uuid4())
+
+
+def test_resolve_hybrid_when_embedding_configured() -> None:
+    settings = _settings().model_copy(
+        update={
+            "embedding_base_url": "http://localhost:11434/v1",
+            "embedding_model": "bge-m3",
+            "retrieval_vector_min_similarity": 0.25,
+        }
+    )
+    cfg = RunConfig.resolve(settings, variant=Verifier.V2)
+    assert (cfg.retrieval, cfg.embedding_model, cfg.vector_min_similarity) == (
+        "hybrid",
+        "bge-m3",
+        0.25,
+    )
+    assert cfg.embedding_provider == "openai_compatible:localhost:11434"
+
+
+def test_resolve_lexical_without_embedding() -> None:
+    cfg = RunConfig.resolve(_settings(), variant=Verifier.V2)
+    assert (cfg.retrieval, cfg.embedding_model) == ("lexical", None)
+
+
+def test_old_config_loads_lexical() -> None:
+    cfg = RunConfig.load({"variant": "V2"})
+    assert (cfg.retrieval, cfg.embedding_model, cfg.vector_min_similarity) == ("lexical", None, 0.0)
