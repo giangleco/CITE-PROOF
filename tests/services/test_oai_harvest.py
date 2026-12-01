@@ -226,3 +226,61 @@ async def test_second_concurrent_harvest_is_skipped(
         await holder.execute(sa_select(func.pg_advisory_unlock(lock_key(ENDPOINT))))
     assert stats.skipped is True  # type: ignore[attr-defined]
     assert api.requests == []
+
+
+class _Redirecting(_Api):
+    """OJS/VJOL: endpoint đã cấu hình trả 302 sang đường dẫn có `/` cuối và mã ngôn ngữ."""
+
+    def __init__(self, location: str) -> None:
+        super().__init__()
+        self.location = location
+
+    def __call__(self, request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/index.php/ctujsvn/oai":
+            self.requests.append(request)
+            target = request.url.join(self.location).copy_with(query=request.url.query)
+            return httpx.Response(302, headers={"Location": str(target)})
+        return super().__call__(request)
+
+
+async def test_same_host_redirect_is_followed_and_records_keep_configured_endpoint(
+    session_factory: SessionFactory, clean_db: None
+) -> None:
+    api = _Redirecting("/index.php/ctujsvn/vi/oai/")
+    stats = await _harvest(session_factory, api, [], max_pages=1)
+    assert stats.pages == 1 and stats.upserted == 3  # type: ignore[attr-defined]
+    assert [r.url.path for r in api.requests] == [
+        "/index.php/ctujsvn/oai",
+        "/index.php/ctujsvn/vi/oai/",
+    ]
+    assert dict(api.requests[1].url.params) == {"verb": "ListRecords", "metadataPrefix": "oai_dc"}
+    async with session_factory() as s:
+        endpoints = set((await s.execute(select(OaiRecord.endpoint))).scalars())
+        state = await s.get(OaiHarvestState, ENDPOINT)
+    assert endpoints == {ENDPOINT}
+    assert state is not None and state.resumption_token == "trang-2"
+
+
+async def test_redirect_to_another_host_is_refused(
+    session_factory: SessionFactory, clean_db: None
+) -> None:
+    from citeproof.core.errors import ExternalServiceError
+
+    api = _Redirecting("https://other.example/oai")
+    with pytest.raises(ExternalServiceError):
+        await _harvest(session_factory, api, [], max_pages=1)
+    assert [r.url.host for r in api.requests] == ["ctujsvn.ctu.edu.vn"]
+
+
+async def test_redirect_loop_is_bounded(session_factory: SessionFactory, clean_db: None) -> None:
+    from citeproof.core.errors import ExternalServiceError
+
+    class _Loop(_Api):
+        def __call__(self, request: httpx.Request) -> httpx.Response:
+            self.requests.append(request)
+            return httpx.Response(302, headers={"Location": str(request.url)})
+
+    api = _Loop()
+    with pytest.raises(ExternalServiceError):
+        await _harvest(session_factory, api, [], max_pages=1)
+    assert 1 < len(api.requests) <= 6

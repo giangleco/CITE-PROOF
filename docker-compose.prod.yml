@@ -101,6 +101,21 @@ services:
       grobid:
         condition: service_started
 
+  # Chỉ mục OAI-PMH của tạp chí trong nước (CITEPROOF_OAI_ENDPOINTS): thu thập mỗi ngày một lần.
+  # Lần đầu với VJOL mất vài giờ; bị ngắt thì lần sau chạy tiếp từ chỗ dở; lượt chồng nhau bị bỏ qua.
+  oai-harvest:
+    <<: *app
+    restart: unless-stopped
+    command:
+      - /bin/sh
+      - -c
+      - "while true; do python -m citeproof.cli harvest-oai || echo \"OAI HARVEST FAILED (exit $$?)\" >&2; sleep 86400; done"
+    environment:
+      CITEPROOF_ENV: pilot
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+
   backup:
     image: pgvector/pgvector:pg17
     restart: unless-stopped
