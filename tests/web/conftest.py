@@ -23,7 +23,12 @@ _CSRF_RE = re.compile(r'name="csrf_token" value="([^"]+)"')
 
 @pytest.fixture
 def web_settings(database_url: str, tmp_path: Path) -> Settings:
-    return Settings(database_url=database_url, env="local", storage_dir=tmp_path / "storage")
+    return Settings(
+        database_url=database_url,
+        env="local",
+        storage_dir=tmp_path / "storage",
+        vn_sources_enabled=False,
+    )
 
 
 @asynccontextmanager

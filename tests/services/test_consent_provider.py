@@ -143,3 +143,12 @@ def test_embedding_without_llm_still_needs_consent(settings: Settings) -> None:
     only = _with_embedding(_unconfigured(settings))
     assert auth.consent_target(only) == f"{auth.NO_PROVIDER}|emb:openai_compatible:emb.example"
     assert auth.needs_consent(_user(only, None), only) is True
+
+
+def test_domestic_sources_change_consent_value(settings: Settings) -> None:
+    base = _anthropic(settings).model_copy(update={"vn_sources_enabled": False})
+    assert auth.consent_target(base) == "anthropic"
+    enabled = base.model_copy(update={"vn_sources_enabled": True})
+    assert auth.consent_target(enabled) == "anthropic|vn:dspace:repository.vnu.edu.vn"
+    user = _user(base, auth.consent_target(base))
+    assert auth.needs_consent(user, enabled) is True

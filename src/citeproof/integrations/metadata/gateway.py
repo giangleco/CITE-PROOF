@@ -26,10 +26,12 @@ from citeproof.core.domain import ParsedReference, normalize_doi
 from citeproof.core.enums import MetadataOutcome
 from citeproof.core.errors import ExternalServiceError, InternalError, RetryableError
 from citeproof.core.settings import Settings
-from citeproof.integrations.metadata.base import SOURCES, MetadataConnector, search_fields
+from citeproof.integrations.metadata.base import MetadataConnector, search_fields
 from citeproof.integrations.metadata.breaker import CircuitBreaker
 from citeproof.integrations.metadata.cache import LookupCache, MetadataCache
+from citeproof.integrations.metadata.core_api import CoreConnector
 from citeproof.integrations.metadata.crossref import CrossrefConnector
+from citeproof.integrations.metadata.dspace import DSpaceOpenSearchConnector, DSpaceRestConnector
 from citeproof.integrations.metadata.models import WorkRecord
 from citeproof.integrations.metadata.openalex import OpenAlexConnector
 from citeproof.integrations.metadata.ratelimit import RateLimiter
@@ -215,12 +217,13 @@ def make_gateway_factory(
             http, api_key=_secret(settings.semantic_scholar_api_key), timeout_s=timeout_s
         ),
     }
+    connectors.update(_vn_connectors(settings, http, timeout_s))
     limiters = {
         name: RateLimiter(
-            settings.metadata_rate_limits.get(name, defaults.METADATA_RATE_LIMITS[name]),
+            settings.metadata_rate_limits.get(name, _default_rate(name)),
             sleep=sleep,
         )
-        for name in SOURCES
+        for name in connectors
     }
     cache = MetadataCache(
         session_factory,
@@ -240,6 +243,32 @@ def make_gateway_factory(
         )
 
     return factory
+
+
+def _default_rate(name: str) -> float:
+    if name in defaults.METADATA_RATE_LIMITS:
+        return defaults.METADATA_RATE_LIMITS[name]
+    return defaults.VN_SOURCE_RATE_LIMITS[name.split(":", 1)[0]]
+
+
+def _vn_connectors(
+    settings: Settings, http: httpx.AsyncClient, timeout_s: float
+) -> dict[str, MetadataConnector]:
+    """Nguồn trong nước đang bật (chức năng #2), sau ba nguồn chính trong thứ tự của gateway."""
+    if not settings.vn_sources_enabled:
+        return {}
+    email = settings.contact_email
+    found: dict[str, MetadataConnector] = {}
+    for url in settings.dspace_rest_urls:
+        rest = DSpaceRestConnector(http, url, contact_email=email, timeout_s=timeout_s)
+        found.setdefault(rest.name, rest)
+    for url in settings.dspace_opensearch_urls:
+        feed = DSpaceOpenSearchConnector(http, url, contact_email=email, timeout_s=timeout_s)
+        found.setdefault(feed.name, feed)
+    key = _secret(settings.core_api_key)
+    if key and key.strip():
+        found["core"] = CoreConnector(http, api_key=key, contact_email=email, timeout_s=timeout_s)
+    return found
 
 
 def _secret(value: SecretStr | None) -> str | None:

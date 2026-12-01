@@ -371,6 +371,7 @@ async def test_factory_shares_limiters_and_resets_breakers(
         contact_email="ops@example.org",
         metadata_breaker_threshold=1,
         metadata_rate_limits={"crossref": 2.0},
+        vn_sources_enabled=False,
     )
     api = FakeApi(lambda request: httpx.Response(400))
     factory = make_gateway_factory(settings, api.client(), session_factory, sleep=_no_sleep)

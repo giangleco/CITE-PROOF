@@ -218,6 +218,7 @@ def pipeline_settings(
         job_lock_timeout_seconds=job_lock_timeout_seconds,
         job_heartbeat_seconds=job_heartbeat_seconds,
         worker_poll_interval_seconds=0.01,
+        vn_sources_enabled=False,
     )
 
 

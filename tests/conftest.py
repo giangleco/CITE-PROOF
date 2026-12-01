@@ -97,7 +97,13 @@ async def clean_db(engine: AsyncEngine) -> AsyncIterator[None]:
 @pytest.fixture
 def settings(database_url: str, tmp_path: Path) -> Settings:
     """Settings môi trường local dùng DB test và thư mục storage tạm."""
-    return Settings(database_url=database_url, env="local", storage_dir=tmp_path / "storage")
+    # Nguồn trong nước tắt: test cũ không gọi kho VNU; test của chức năng #2 tự bật.
+    return Settings(
+        database_url=database_url,
+        env="local",
+        storage_dir=tmp_path / "storage",
+        vn_sources_enabled=False,
+    )
 
 
 _GOLDEN_WITH_EXPECTED = [case for case in load_cases() if case.expected is not None]

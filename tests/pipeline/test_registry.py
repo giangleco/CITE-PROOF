@@ -32,6 +32,7 @@ SessionFactory = async_sessionmaker[AsyncSession]
 
 
 def _settings(tmp_path: Path, **overrides: Any) -> Settings:
+    overrides = {"vn_sources_enabled": False, **overrides}
     if overrides.get("env") == "pilot":
         overrides = {**PILOT_REQUIRED, **overrides}
     return Settings(_env_file=None, storage_dir=tmp_path / "storage", **overrides)  # type: ignore[call-arg]

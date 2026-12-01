@@ -22,6 +22,7 @@ from citeproof.core.settings import Settings
 from citeproof.db.models import Invite, LoginAttempt, User, WebSession
 from citeproof.integrations.embeddings import embedding_identity
 from citeproof.integrations.mail import is_single_address
+from citeproof.integrations.metadata.dspace import vn_source_names
 from citeproof.llm.identity import provider_identity
 
 MIN_PASSWORD_LENGTH = 10
@@ -227,17 +228,22 @@ def consent_provider_value(identity: str | None) -> str:
 
 
 def consent_target(settings: Settings) -> str | None:
-    """Những bên nhận nội dung mà người dùng phải đồng ý: provider LLM và (nếu bật) embedding.
+    """Những bên nhận nội dung mà người dùng phải đồng ý: provider LLM, embedding, nguồn trong nước.
 
-    `<llm>` hoặc `<llm>|emb:<embedding>`; bật hay đổi nhà cung cấp embedding cũng phải đồng ý
-    lại (ADR-012). None khi không có bên nào.
+    `<llm>[|emb:<embedding>][|vn:<nguồn,…>]`; bật hay đổi embedding (ADR-012) hoặc nguồn trong
+    nước (chức năng #2) cũng phải đồng ý lại. None khi không có bên nào.
     """
     llm = provider_identity(settings)
     embedding = embedding_identity(settings)
-    if llm is None and embedding is None:
+    domestic = vn_source_names(settings)
+    if llm is None and embedding is None and not domestic:
         return None
     value = consent_provider_value(llm)
-    return f"{value}|emb:{embedding}" if embedding is not None else value
+    if embedding is not None:
+        value += f"|emb:{embedding}"
+    if domestic:
+        value += "|vn:" + ",".join(domestic)
+    return value
 
 
 def needs_consent(user: User, settings: Settings) -> bool:

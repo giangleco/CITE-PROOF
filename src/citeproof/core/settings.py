@@ -118,6 +118,15 @@ class Settings(BaseSettings):
     semantic_scholar_api_key: SecretStr | None = None
     # Không có khóa, OpenAlex chia một hạn mức nhỏ mỗi ngày cho mọi client cùng IP.
     openalex_api_key: SecretStr | None = None
+    # Nguồn trong nước không có DOI (chức năng #2): kho DSpace 7 REST, DSpace OpenSearch (Atom)
+    # và CORE (chỉ khi có khóa). Chỉ tra khi chuỗi chính không khớp và tài liệu là tiếng Việt,
+    # hoặc là luận văn không có DOI.
+    vn_sources_enabled: bool = True
+    dspace_rest_urls: list[str] = Field(
+        default_factory=lambda: ["https://repository.vnu.edu.vn/server/api"]
+    )
+    dspace_opensearch_urls: list[str] = Field(default_factory=list)
+    core_api_key: SecretStr | None = None
     # Số yêu cầu mỗi giây theo nguồn; nguồn không có trong bảng dùng mặc định ở `core.defaults`.
     metadata_rate_limits: dict[str, float] = Field(
         default_factory=lambda: dict(defaults.METADATA_RATE_LIMITS)
@@ -212,6 +221,16 @@ class Settings(BaseSettings):
                 base_url_authority(self.embedding_base_url)
             except ValueError as exc:
                 raise ValueError(f"embedding_base_url: {exc}") from exc
+        return self
+
+    @model_validator(mode="after")
+    def _repository_urls_valid(self) -> Self:
+        for name in ("dspace_rest_urls", "dspace_opensearch_urls"):
+            for url in getattr(self, name):
+                try:
+                    base_url_authority(url)
+                except ValueError as exc:
+                    raise ValueError(f"{name}: {exc}") from exc
         return self
 
     @model_validator(mode="after")

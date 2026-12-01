@@ -307,3 +307,21 @@ async def test_consent_mentions_embedding_provider_only_when_configured(
     assert "tạo vector tìm kiếm ngữ nghĩa" in html
     assert "FPT AI Factory" in html
     assert "kể cả tệp bạn tải lên" in html
+
+
+@pytest.mark.db
+async def test_consent_lists_domestic_repositories(
+    client: httpx.AsyncClient,
+    web_settings: Settings,
+    clean_db: None,
+    session_factory: SessionFactory,
+) -> None:
+    await login(client, session_factory, consented=False)
+    assert "trong nước" not in (await client.get("/consent")).text
+    enabled = web_settings.model_copy(update={"vn_sources_enabled": True})
+    async with client_for(enabled) as other:
+        await login(other, session_factory, email="vn@b.vn", consented=False)
+        html = (await other.get("/consent")).text
+    assert "kho luận văn và tạp chí trong nước" in html
+    assert "repository.vnu.edu.vn" in html
+    assert "Tên bài và năm của tài liệu tham khảo tiếng Việt" in html
