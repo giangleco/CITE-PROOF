@@ -132,6 +132,15 @@ async def logout(db: Db, current: UserDep) -> Response:
     return response
 
 
+def _embedding_consent(settings: AppSettings) -> dict[str, object]:
+    """Dòng về nhà cung cấp embedding trên màn hình đồng ý, chỉ khi đã bật (ADR-012)."""
+    return {
+        "embedding_enabled": settings.embedding_configured,
+        "embedding_provider": settings.embedding_provider_name,
+        "embedding_policy_url": settings.embedding_provider_policy_url,
+    }
+
+
 @router.get("/consent")
 async def consent_page(
     request: Request, current: UserDep, settings: AppSettings, next: str | None = None
@@ -143,6 +152,7 @@ async def consent_page(
             "next": safe_next(next),
             "provider": settings.llm_provider_name,
             "policy_url": settings.llm_provider_policy_url,
+            **_embedding_consent(settings),
             "hide_nav": True,
         },
         current=current,
@@ -166,6 +176,7 @@ async def consent_submit(
                 "next": safe_next(next),
                 "provider": settings.llm_provider_name,
                 "policy_url": settings.llm_provider_policy_url,
+                **_embedding_consent(settings),
                 "hide_nav": True,
                 "error": "Bạn cần đồng ý để hệ thống kiểm tra bài của bạn.",
             },

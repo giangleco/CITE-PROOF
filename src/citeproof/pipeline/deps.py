@@ -16,18 +16,19 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 import citeproof
 from citeproof.core.enums import StageName
 from citeproof.core.settings import Settings
+from citeproof.integrations.embeddings import make_embedder
 from citeproof.integrations.grobid import GrobidClient
 from citeproof.integrations.http_safe import Resolver, SafeHttpClient
 from citeproof.integrations.metadata import MetadataGateway, make_gateway_factory
 from citeproof.integrations.oa import HostRateLimits
 from citeproof.llm.agent_runner import AgentRunner
-from citeproof.llm.cache import doc_namespace
+from citeproof.llm.cache import PgCacheStore, doc_namespace
 from citeproof.llm.client import LLMClient
 from citeproof.llm.factory import make_agent_runner, make_llm_client, make_provider
 from citeproof.llm.prompts import PromptLoader
 from citeproof.llm.providers.base import LLMProvider
 from citeproof.llm.types import CacheMode, CallContext
-from citeproof.modules.retrieval.embedding import Embedder, NoEmbedder
+from citeproof.modules.retrieval.embedding import CachedEmbedder, Embedder, NoEmbedder
 from citeproof.pipeline.config import RunInfo
 from citeproof.storage import Storage, make_storage
 
@@ -62,7 +63,7 @@ class PipelineDeps:
     # Mỗi lần gọi trả một gateway mới (ngắt mạch theo lần chạy; cache và giới hạn tốc độ dùng
     # chung). `open_deps` và `make_test_deps` luôn đặt; S3 coi None là lỗi lập trình (F44).
     metadata: Callable[[], MetadataGateway] | None = None
-    # Embedding cho chunk nguồn ở S6 (ADR-007): v1 không dùng, `embedding` để NULL.
+    # Embedding chunk (S6) và truy vấn (S7, A2) — ADR-012; NoEmbedder khi chưa cấu hình.
     embedder: Embedder = field(default_factory=NoEmbedder)
     # Vòng lặp agent A1/A2 (ADR-010); None khi chưa có khóa API (cùng điều kiện với `llm`).
     agents: AgentRunner | None = None
@@ -99,6 +100,17 @@ async def open_deps(
             )
         if llm is not None:
             stack.push_async_callback(llm.aclose)  # đóng provider dùng chung một lần
+        embedder: Embedder = NoEmbedder()
+        client = make_embedder(settings)
+        if client is not None:
+            stack.push_async_callback(client.aclose)
+            embedder = CachedEmbedder(
+                client,
+                PgCacheStore(session_factory),
+                mode=cache_mode,
+                dimensions=settings.embedding_dimensions,
+                chunk_namespace=cache_namespace,
+            )
         yield PipelineDeps(
             session_factory=session_factory,
             storage=make_storage(settings),
@@ -114,6 +126,7 @@ async def open_deps(
             metadata=make_gateway_factory(
                 settings, http, session_factory, ttl_enabled=metadata_ttl
             ),
+            embedder=embedder,
             agents=agents,
         )
 

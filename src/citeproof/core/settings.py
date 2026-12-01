@@ -80,6 +80,21 @@ class Settings(BaseSettings):
     llm_prices: dict[str, tuple[float, float]] = Field(
         default_factory=lambda: dict(defaults.LLM_PRICES)
     )
+    # Embedding cho truy xuất hybrid (chức năng #1, ADR-012): endpoint `/v1/embeddings` tương
+    # thích OpenAI. Đặt base URL là bật hybrid cho lần chạy mới; vector phải 1024 chiều.
+    embedding_base_url: str | None = None
+    embedding_api_key: SecretStr | None = None
+    embedding_model: str = "bge-m3"
+    # Chỉ gửi tham số `dimensions` khi đặt (OpenAI text-embedding-3: 1024).
+    embedding_dimensions: int | None = None
+    embedding_batch_size: int = 32
+    embedding_timeout_seconds: float = 60.0
+    embedding_max_retries: int = 2
+    # Hiển thị trên màn hình đồng ý khi bật embedding (pilot bắt buộc).
+    embedding_provider_name: str | None = None
+    embedding_provider_policy_url: str | None = None
+    # Điểm cosine tối thiểu của nhánh vector (0: không lọc); đóng băng vào `RunConfig`.
+    retrieval_vector_min_similarity: float = 0.0
     # Giới hạn một lần chạy và số chunk truy xuất; được đóng băng vào `RunConfig` khi tạo run.
     run_max_claims: int = defaults.RUN_MAX_CLAIMS
     run_max_cost_usd: float = defaults.RUN_MAX_COST_USD
@@ -186,6 +201,19 @@ class Settings(BaseSettings):
             return key is not None and bool(key.get_secret_value().strip())
         return bool(self.openai_base_url and self.openai_base_url.strip())
 
+    @property
+    def embedding_configured(self) -> bool:
+        return bool(self.embedding_base_url and self.embedding_base_url.strip())
+
+    @model_validator(mode="after")
+    def _embedding_base_url_valid(self) -> Self:
+        if self.embedding_configured and self.embedding_base_url is not None:
+            try:
+                base_url_authority(self.embedding_base_url)
+            except ValueError as exc:
+                raise ValueError(f"embedding_base_url: {exc}") from exc
+        return self
+
     @model_validator(mode="after")
     def _llm_provider_consistent(self) -> Self:
         if self.llm_provider != "openai_compatible":
@@ -290,7 +318,14 @@ class Settings(BaseSettings):
 
     def _pilot_missing(self) -> list[str]:
         """Tên field bắt buộc ở pilot mà đang rỗng; PR sau thêm điều kiện vào đây."""
-        required = ("llm_provider_name", "llm_provider_policy_url", "domain", "postgres_password")
+        required: tuple[str, ...] = (
+            "llm_provider_name",
+            "llm_provider_policy_url",
+            "domain",
+            "postgres_password",
+        )
+        if self.embedding_configured:
+            required += ("embedding_provider_name", "embedding_provider_policy_url")
         missing: list[str] = []
         for name in required:
             value = getattr(self, name)

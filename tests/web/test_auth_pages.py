@@ -283,3 +283,27 @@ async def test_root_redirects(client: httpx.AsyncClient) -> None:
     response = await client.get("/")
     assert response.status_code == 303
     assert response.headers["location"] == "/documents"
+
+
+@pytest.mark.db
+async def test_consent_mentions_embedding_provider_only_when_configured(
+    client: httpx.AsyncClient,
+    web_settings: Settings,
+    clean_db: None,
+    session_factory: SessionFactory,
+) -> None:
+    await login(client, session_factory, consented=False)
+    assert "tìm kiếm ngữ nghĩa" not in (await client.get("/consent")).text
+    enabled = web_settings.model_copy(
+        update={
+            "embedding_base_url": "https://emb.example.org/v1",
+            "embedding_provider_name": "FPT AI Factory",
+            "embedding_provider_policy_url": "https://fptcloud.com/privacy-policy",
+        }
+    )
+    async with client_for(enabled) as other:
+        await login(other, session_factory, email="e@b.vn", consented=False)
+        html = (await other.get("/consent")).text
+    assert "tạo vector tìm kiếm ngữ nghĩa" in html
+    assert "FPT AI Factory" in html
+    assert "kể cả tệp bạn tải lên" in html

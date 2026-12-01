@@ -243,3 +243,25 @@ async def test_no_w3_call_for_x1_or_english_claim(
     await _run(session_factory, settings, provider)
     assert [r.model for r in provider.requests] == [HAIKU, SONNET]
     assert await _variants(session_factory, setup.claim_ids[0]) == {"subclaim:s1"}
+
+
+@pytest.mark.db
+async def test_v3_passes_attempt_to_retriever(
+    session_factory: SessionFactory,
+    clean_db: None,
+    settings: Settings,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from citeproof.modules.retrieval.retriever import Retriever
+
+    seen: list[object] = []
+    original = Retriever.retrieve
+
+    async def spy(self: Retriever, *args: object, **kwargs: object) -> object:
+        seen.append(kwargs.get("last_attempt", "missing"))
+        return await original(self, *args, **kwargs)  # type: ignore[arg-type]
+
+    monkeypatch.setattr(Retriever, "retrieve", spy)
+    await _setup(session_factory, [CLAIM], variant="V3", retrieved=(), config_extra=X1)
+    await _run(session_factory, settings, ScriptedProvider([W4_TWO, V_S1, V_S2]))
+    assert seen and all(value is False for value in seen)

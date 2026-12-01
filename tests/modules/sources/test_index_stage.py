@@ -161,8 +161,30 @@ def _registry(stage: IndexSourcesStage) -> StageRegistry:
     )
 
 
-async def _run_s6(session_factory: SessionFactory, deps: PipelineDeps) -> None:
-    await drain(session_factory, _registry(IndexSourcesStage(deps)), pipeline_settings())
+async def _run_s6(
+    session_factory: SessionFactory, deps: PipelineDeps, settings: Settings | None = None
+) -> None:
+    await drain(
+        session_factory, _registry(IndexSourcesStage(deps)), settings or pipeline_settings()
+    )
+
+
+async def _hybrid(session_factory: SessionFactory, run_id: uuid.UUID) -> None:
+    """Đóng băng lần chạy ở chế độ hybrid với model của `FakeEmbedder` (ADR-012)."""
+    from sqlalchemy import update as sa_update
+
+    from citeproof.pipeline.config import RunConfig
+
+    config = RunConfig().model_copy(
+        update={"retrieval": "hybrid", "embedding_model": "fake-embed-1"}
+    )
+    async with session_factory() as s:
+        await s.execute(
+            sa_update(VerificationRun)
+            .where(VerificationRun.id == run_id)
+            .values(config=config.model_dump(mode="json"))
+        )
+        await s.commit()
 
 
 async def _chunks(
@@ -423,7 +445,8 @@ async def test_s6_concurrent_writer_does_not_duplicate(
 ) -> None:
     """Lần chạy khác ghi chunk cho cùng tệp giữa lúc kiểm tra và lúc ghi: không ghi trùng."""
     work_id = await _work(session_factory, "Shared source")
-    await _cite(session_factory, [work_id])
+    _, run_id = await _cite(session_factory, [work_id])
+    await _hybrid(session_factory, run_id)
     source_id = await _open_source(session_factory, settings, work_id, TEXT_SOURCE.encode(), "txt")
 
     async def other_run_wins() -> None:
@@ -456,7 +479,8 @@ async def test_s6_stores_embeddings_when_embedder_returns_vectors(
     session_factory: SessionFactory, clean_db: None, settings: Settings
 ) -> None:
     work_id = await _work(session_factory, "Embedded source")
-    await _cite(session_factory, [work_id])
+    _, run_id = await _cite(session_factory, [work_id])
+    await _hybrid(session_factory, run_id)
     await _open_source(session_factory, settings, work_id, TEXT_SOURCE.encode(), "txt")
     embedder = FakeEmbedder()
     deps = dataclasses.replace(make_test_deps(settings, session_factory), embedder=embedder)
@@ -560,3 +584,99 @@ async def test_unparseable_source_yields_no_chunks(
         source = await _source(session_factory, source_id)
         with pytest.raises(FileNotFoundError):
             await storage.get(parsed_source_key(source.storage_key))
+
+
+@pytest.mark.db
+async def test_s6_backfills_null_embeddings_of_already_indexed_file(
+    session_factory: SessionFactory, clean_db: None, settings: Settings
+) -> None:
+    work_id = await _work(session_factory, "Indexed before embeddings")
+    await _cite(session_factory, [work_id])
+    await _open_source(session_factory, settings, work_id, TEXT_SOURCE.encode(), "txt")
+    await _run_s6(session_factory, make_test_deps(settings, session_factory))
+    before = await _chunks(session_factory)
+    assert before and all(c.embedding is None for c in before)
+
+    _, second_run = await _cite(session_factory, [work_id])  # lần chạy mới sau khi bật embedding
+    await _hybrid(session_factory, second_run)
+    embedder = FakeEmbedder()
+    deps = dataclasses.replace(make_test_deps(settings, session_factory), embedder=embedder)
+    await _run_s6(session_factory, deps)
+
+    after = await _chunks(session_factory)
+    assert [c.id for c in after] == [c.id for c in before]  # không tạo lại chunk
+    assert embedder.calls == [[c.text for c in after]]
+    assert all(c.embedding_model == "fake-embed-1" and c.embedding is not None for c in after)
+
+
+@pytest.mark.db
+async def test_s6_does_not_reembed_chunks_that_have_vectors(
+    session_factory: SessionFactory, clean_db: None, settings: Settings
+) -> None:
+    work_id = await _work(session_factory, "Embedded once")
+    _, first_run = await _cite(session_factory, [work_id])
+    await _hybrid(session_factory, first_run)
+    await _open_source(session_factory, settings, work_id, TEXT_SOURCE.encode(), "txt")
+    first = FakeEmbedder()
+    await _run_s6(
+        session_factory,
+        dataclasses.replace(make_test_deps(settings, session_factory), embedder=first),
+    )
+    _, second_run = await _cite(session_factory, [work_id])
+    await _hybrid(session_factory, second_run)
+    second = FakeEmbedder()
+    await _run_s6(
+        session_factory,
+        dataclasses.replace(make_test_deps(settings, session_factory), embedder=second),
+    )
+    assert len(first.calls) == 1
+    assert second.calls == []
+
+
+@pytest.mark.db
+async def test_s6_lexical_run_does_not_embed(
+    session_factory: SessionFactory, clean_db: None, settings: Settings
+) -> None:
+    work_id = await _work(session_factory, "Lexical run")
+    await _cite(session_factory, [work_id])  # cấu hình mặc định: lexical
+    await _open_source(session_factory, settings, work_id, TEXT_SOURCE.encode(), "txt")
+    embedder = FakeEmbedder()
+    deps = dataclasses.replace(make_test_deps(settings, session_factory), embedder=embedder)
+    await _run_s6(session_factory, deps)
+    assert embedder.calls == []
+    assert all(c.embedding is None for c in await _chunks(session_factory))
+
+
+class _DownEmbedder(FakeEmbedder):
+    async def embed(self, texts: Sequence[str]) -> list[list[float]] | None:
+        self.calls.append(list(texts))
+        raise RetryableError("embedding endpoint down", code="EMBEDDING_UNAVAILABLE")
+
+
+@pytest.mark.db
+async def test_s6_embedding_outage_on_last_attempt_indexes_without_vectors(
+    session_factory: SessionFactory, clean_db: None, settings: Settings
+) -> None:
+    work_id = await _work(session_factory, "Outage last attempt")
+    _, run_id = await _cite(session_factory, [work_id])
+    await _hybrid(session_factory, run_id)
+    await _open_source(session_factory, settings, work_id, TEXT_SOURCE.encode(), "txt")
+    embedder = _DownEmbedder()
+    deps = dataclasses.replace(make_test_deps(settings, session_factory), embedder=embedder)
+    await _run_s6(session_factory, deps, pipeline_settings(job_max_attempts=1))
+    chunks = await _chunks(session_factory)
+    assert chunks and all(c.embedding is None for c in chunks)
+    assert len(embedder.calls) == 1
+
+
+@pytest.mark.db
+async def test_s6_embedding_outage_retries_before_last_attempt(
+    session_factory: SessionFactory, clean_db: None, settings: Settings
+) -> None:
+    work_id = await _work(session_factory, "Outage retry")
+    _, run_id = await _cite(session_factory, [work_id])
+    await _hybrid(session_factory, run_id)
+    await _open_source(session_factory, settings, work_id, TEXT_SOURCE.encode(), "txt")
+    deps = dataclasses.replace(make_test_deps(settings, session_factory), embedder=_DownEmbedder())
+    await _run_s6(session_factory, deps, pipeline_settings(job_max_attempts=3))
+    assert await _chunks(session_factory) == []

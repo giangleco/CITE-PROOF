@@ -123,6 +123,7 @@ class MultiStepVerifier(LLMVerifier):
                 source_file_id=source_file_id,
                 ctx=vc.call_ctx,
                 queries=queries,
+                last_attempt=vc.is_last_attempt,
             )
         async with fenced_session(self._deps.session_factory, vc.lease) as session:
             await self._retriever.write_results(
