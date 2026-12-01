@@ -104,3 +104,9 @@ def render(
             path="/",
         )
     return response
+
+
+def render_print_html(context: dict[str, Any], *, pdf: bool = False) -> str:
+    """HTML của bản in báo cáo ngoài request; `pdf` đổi sang kiểu chữ cho WeasyPrint (FR-53)."""
+    template = templates.env.get_template("pages/report_print.html")
+    return template.render({**context, "pdf": pdf})

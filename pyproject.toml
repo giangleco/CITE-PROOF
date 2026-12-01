@@ -28,6 +28,7 @@ dependencies = [
     "rapidfuzz>=3.14.6",
     "sqlalchemy[asyncio]>=2",
     "uvicorn[standard]>=0.54.0",
+    "weasyprint>=70.0",
 ]
 
 [build-system]
@@ -53,6 +54,11 @@ packages = ["citeproof"]
 [[tool.mypy.overrides]]
 # pypdfium2 không kèm py.typed; mọi lời gọi gói gọn trong `citeproof.parsing.pdf`.
 module = ["pypdfium2", "pypdfium2.*"]
+ignore_missing_imports = true
+
+[[tool.mypy.overrides]]
+# weasyprint không kèm py.typed; mọi lời gọi gói gọn trong `citeproof.services.report_pdf`.
+module = ["weasyprint", "weasyprint.*"]
 ignore_missing_imports = true
 
 [tool.pytest.ini_options]
