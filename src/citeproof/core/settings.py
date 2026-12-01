@@ -34,9 +34,16 @@ def base_url_authority(base_url: str) -> str:
 
 
 class Settings(BaseSettings):
-    model_config = SettingsConfigDict(env_prefix="CITEPROOF_", env_file=".env", extra="ignore")
+    model_config = SettingsConfigDict(
+        env_prefix="CITEPROOF_", env_file=".env", extra="ignore", populate_by_name=True
+    )
 
     env: Literal["local", "test", "pilot"] = "local"
+    # Tên miền công khai (Caddy đọc cùng biến); pilot bắt buộc, không được là giữ chỗ.
+    domain: str | None = None
+    # Mật khẩu PostgreSQL của Compose (biến không tiền tố); pilot chỉ kiểm tra có và không phải
+    # giữ chỗ, kết nối vẫn dùng `database_url`.
+    postgres_password: SecretStr | None = Field(default=None, validation_alias="POSTGRES_PASSWORD")
     database_url: str = "postgresql+psycopg://citeproof:citeproof@localhost:5432/citeproof"
     eval_database_url: str = (
         "postgresql+psycopg://citeproof:citeproof@localhost:5432/citeproof_eval"
@@ -181,21 +188,46 @@ class Settings(BaseSettings):
         return self
 
     @model_validator(mode="after")
-    def _pilot_no_placeholders(self) -> Self:
+    def _pilot_ready(self) -> Self:
+        """Pilot không khởi động khi thiếu cấu hình bắt buộc hoặc còn giá trị giữ chỗ (Q-03)."""
         if self.env != "pilot":
             return self
-        bad: list[str] = []
+        problems: list[str] = []
+        missing = sorted(self.env_var_name(name) for name in self._pilot_missing())
+        if missing:
+            problems.append("thiếu: " + ", ".join(missing))
+        placeholders: list[str] = []
         for name in type(self).model_fields:
             value = getattr(self, name)
             if isinstance(value, SecretStr):
                 value = value.get_secret_value()
             if isinstance(value, str) and _PLACEHOLDER in value:
-                bad.append(f"CITEPROOF_{name}".upper())
-        if bad:
-            raise ValueError(
-                "env=pilot còn giá trị giữ chỗ CHANGE_ME_ ở: " + ", ".join(sorted(bad))
-            )
+                placeholders.append(self.env_var_name(name))
+        if placeholders:
+            problems.append("còn giá trị giữ chỗ CHANGE_ME_ ở: " + ", ".join(sorted(placeholders)))
+        if problems:
+            raise ValueError("env=pilot " + "; ".join(problems))
         return self
+
+    def _pilot_missing(self) -> list[str]:
+        """Tên field bắt buộc ở pilot mà đang rỗng; PR sau thêm điều kiện vào đây."""
+        required = ("llm_provider_name", "llm_provider_policy_url", "domain", "postgres_password")
+        missing: list[str] = []
+        for name in required:
+            value = getattr(self, name)
+            if isinstance(value, SecretStr):
+                value = value.get_secret_value()
+            if value is None or (isinstance(value, str) and not value.strip()):
+                missing.append(name)
+        return missing
+
+    @classmethod
+    def env_var_name(cls, field_name: str) -> str:
+        """Tên biến môi trường của field: alias khi có, ngược lại `CITEPROOF_<FIELD>`."""
+        alias = cls.model_fields[field_name].validation_alias
+        if isinstance(alias, str):
+            return alias
+        return f"CITEPROOF_{field_name}".upper()
 
     def _require_tasks(self) -> None:
         missing = sorted(set(defaults.LLM_MODELS) - set(self.llm_models))

@@ -5,9 +5,17 @@ import pytest
 from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
+from citeproof.core.settings import Settings
 from citeproof.db.models import User, WebSession
 from citeproof.services import auth
-from tests.web.conftest import PASSWORD, csrf_token_in, login, make_account, page_csrf
+from tests.web.conftest import (
+    PASSWORD,
+    client_for,
+    csrf_token_in,
+    login,
+    make_account,
+    page_csrf,
+)
 
 SessionFactory = async_sessionmaker[AsyncSession]
 
@@ -139,14 +147,33 @@ async def test_consent_needs_checkbox(
 
 
 @pytest.mark.db
-async def test_consent_page_mentions_sources_and_placeholder_provider(
+async def test_consent_page_mentions_sources_without_provider_placeholder(
     client: httpx.AsyncClient, session_factory: SessionFactory
 ) -> None:
     await login(client, session_factory, consented=False)
     html = (await client.get("/consent")).text
-    for word in ("Crossref", "OpenAlex", "Semantic Scholar", "[chưa chốt nhà cung cấp]"):
+    for word in ("Crossref", "OpenAlex", "Semantic Scholar"):
         assert word in html
+    assert "chưa chốt" not in html
+    assert "nhà cung cấp mô hình ngôn ngữ để đánh giá" in html
     assert "huấn luyện" not in html
+
+
+@pytest.mark.db
+async def test_consent_page_names_configured_provider_and_policy(
+    web_settings: Settings, clean_db: None, session_factory: SessionFactory
+) -> None:
+    named = web_settings.model_copy(
+        update={
+            "llm_provider_name": "FPT AI Factory",
+            "llm_provider_policy_url": "https://fptcloud.com/privacy-policy",
+        }
+    )
+    async with client_for(named) as client:
+        await login(client, session_factory, consented=False)
+        html = (await client.get("/consent")).text
+    assert "nhà cung cấp mô hình ngôn ngữ FPT AI Factory để đánh giá" in html
+    assert 'href="https://fptcloud.com/privacy-policy"' in html
 
 
 @pytest.mark.db
