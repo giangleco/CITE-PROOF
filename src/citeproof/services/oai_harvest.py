@@ -9,6 +9,8 @@
 - Token hết hạn (`badResumptionToken`): bỏ token, bắt đầu lại từ mốc đã xong.
 - Lỗi tạm thời (mạng, 429, 5xx) thử lại tối đa `RETRIES` lần, theo `Retry-After` khi có.
 - Ngủ `delay_s` giữa hai trang (VJOL đặt `Crawl-delay: 5`). User-Agent của ứng dụng.
+- Theo chuyển hướng trong cùng host (tối đa `MAX_REDIRECTS`); bản ghi và tiến độ vẫn gắn với
+  endpoint đã cấu hình.
 """
 
 import asyncio
@@ -36,6 +38,8 @@ from citeproof.integrations.oai_pmh import (
 
 TIMEOUT_S = 60.0
 RETRIES = 3
+# OJS chuyển hướng endpoint sang đường dẫn có `/` cuối và mã ngôn ngữ (VJOL: 2 lần).
+MAX_REDIRECTS = 5
 Sleep = Callable[[float], Awaitable[None]]
 
 
@@ -75,15 +79,28 @@ def _values(record: OaiRecordData) -> dict[str, object]:
     }
 
 
+def _redirect_target(current: httpx.URL, response: httpx.Response) -> httpx.URL:
+    """Đích chuyển hướng, chỉ trong cùng host và không hạ https xuống http."""
+    target = current.join(response.headers["Location"])
+    if target.host != current.host or target.scheme not in (current.scheme, "https"):
+        raise ExternalServiceError("Nguồn OAI-PMH chuyển hướng sang host khác.")
+    return target
+
+
 async def _fetch_once(
     http: httpx.AsyncClient, endpoint: str, params: dict[str, str], headers: dict[str, str]
 ) -> bytes:
-    try:
-        response = await http.get(
-            endpoint, params=params, headers=headers, timeout=httpx.Timeout(TIMEOUT_S)
-        )
-    except httpx.TransportError as exc:
-        raise RetryableError("Nguồn OAI-PMH tạm thời không truy cập được.") from exc
+    url = httpx.URL(endpoint).copy_merge_params(params)
+    for _ in range(MAX_REDIRECTS + 1):
+        try:
+            response = await http.get(url, headers=headers, timeout=httpx.Timeout(TIMEOUT_S))
+        except httpx.TransportError as exc:
+            raise RetryableError("Nguồn OAI-PMH tạm thời không truy cập được.") from exc
+        if not response.is_redirect:
+            break
+        url = _redirect_target(url, response)
+    else:
+        raise ExternalServiceError("Nguồn OAI-PMH chuyển hướng quá nhiều lần.")
     if response.status_code == 429 or response.status_code >= 500:
         raise RetryableError(
             f"Nguồn OAI-PMH tạm thời lỗi (HTTP {response.status_code}).",
