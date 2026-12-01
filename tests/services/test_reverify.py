@@ -246,3 +246,25 @@ async def test_other_users_run_is_not_found(
             await reverify.start_reverify_uploads(s, settings, user=other, run_id=run_id)
         with pytest.raises(NotFoundError):
             await reverify.start_lookup_retry(s, settings, user=other, run_id=run_id)
+
+
+@pytest.mark.db
+async def test_reverify_child_keeps_admin_run_options(
+    session_factory: SessionFactory, clean_db: None, settings: Settings
+) -> None:
+    async with session_factory() as s:
+        user, run_id, entry_id = await _finished_run(s, settings)
+        parent = await s.get(VerificationRun, run_id)
+        assert parent is not None
+        config = RunConfig.load(parent.config)
+        config.agents["reference_resolver"].enabled = True
+        parent.config = config.model_copy(update={"cross_lingual": "X1"}).model_dump(mode="json")
+        await s.commit()
+        await _upload(s, settings, user, run_id, entry_id)
+        child_id = await reverify.start_reverify_uploads(s, settings, user=user, run_id=run_id)
+        await s.commit()
+        child = await s.get(VerificationRun, child_id)
+    assert child is not None
+    child_config = RunConfig.load(child.config)
+    assert child_config.cross_lingual == "X1"
+    assert child_config.agents["reference_resolver"].enabled is True

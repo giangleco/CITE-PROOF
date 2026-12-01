@@ -170,6 +170,22 @@ def test_resolve_enables_a2_only_for_agentic_variants(variant: Verifier, a2_enab
     assert cfg.agents[A1].enabled is False
 
 
+def test_resolve_freezes_cross_lingual_and_resolver() -> None:
+    cfg = RunConfig.resolve(
+        _settings(), variant=Verifier.V2, cross_lingual="X1", resolver_enabled=True
+    )
+    assert cfg.cross_lingual == "X1"
+    assert cfg.agents[A1].enabled is True
+    assert cfg.agents[A2].enabled is False
+    assert RunConfig.load(cfg.model_dump(mode="json")) == cfg
+
+
+def test_resolve_defaults_to_x2_without_resolver() -> None:
+    cfg = RunConfig.resolve(_settings(), variant=Verifier.V2)
+    assert cfg.cross_lingual == "X2"
+    assert cfg.agents[A1].enabled is False
+
+
 def test_resolved_config_round_trips_through_json() -> None:
     cfg = RunConfig.resolve(
         _settings(), variant=Verifier.V2_A2, demo={"step_delay_s": 0}, scope=_scope(uuid.uuid4())

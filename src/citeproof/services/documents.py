@@ -51,6 +51,18 @@ ADMIN_VARIANTS = (
     Verifier.V2_A2,
 )
 DEFAULT_VARIANT = Verifier.V2
+
+
+@dataclass(frozen=True)
+class RunOptions:
+    """Tùy chọn lần chạy; chỉ admin đặt được, người dùng thường luôn chạy mặc định."""
+
+    variant: Verifier = DEFAULT_VARIANT
+    cross_lingual: Literal["X1", "X2"] = "X2"
+    resolver_enabled: bool = False
+
+
+DEFAULT_OPTIONS = RunOptions()
 _ACTIVE = (RunStatus.QUEUED.value, RunStatus.RUNNING.value)
 _CHUNK = 65_536
 _MAX_NAME = 200
@@ -180,7 +192,7 @@ async def start_run(
     *,
     user: User,
     document: Document,
-    variant: Verifier = DEFAULT_VARIANT,
+    options: RunOptions = DEFAULT_OPTIONS,
     demo: DemoConfig | None = None,
 ) -> UUID:
     """Tạo lần chạy mới; khóa dòng tài liệu để hai yêu cầu đồng thời chỉ tạo một lần chạy."""
@@ -198,11 +210,14 @@ async def start_run(
                 "Thử lại sau.",
                 code="QUOTA_EXCEEDED",
             )
-    chosen = variant if _is_admin(user) and variant in ADMIN_VARIANTS else DEFAULT_VARIANT
+    chosen = options if _is_admin(user) else DEFAULT_OPTIONS
+    variant = chosen.variant if chosen.variant in ADMIN_VARIANTS else DEFAULT_VARIANT
     # Đóng băng model, effort, prompt và giới hạn khi tạo lần chạy (QĐ-46).
     config = RunConfig.resolve(
         settings,
-        variant=chosen,
+        variant=variant,
+        cross_lingual=chosen.cross_lingual,
+        resolver_enabled=chosen.resolver_enabled,
         demo=demo.to_json() if demo is not None and settings.env == "local" else None,
     )
     session.add(UsageEvent(user_id=user.id, kind=RUN_USAGE))
@@ -222,13 +237,13 @@ async def _store_and_start(
     user: User,
     document: Document,
     data: bytes,
-    variant: Verifier,
+    options: RunOptions,
     demo: DemoConfig | None,
 ) -> tuple[Document, UUID]:
     session.add(document)
     await session.flush()
     run_id = await start_run(
-        session, settings, user=user, document=document, variant=variant, demo=demo
+        session, settings, user=user, document=document, options=options, demo=demo
     )
     await storage.put(document.storage_key, data)
     return document, run_id
@@ -242,7 +257,7 @@ async def create_file_document(
     user: User,
     filename: str | None,
     data: bytes,
-    variant: Verifier = DEFAULT_VARIANT,
+    options: RunOptions = DEFAULT_OPTIONS,
     demo: DemoConfig | None = None,
 ) -> tuple[Document, UUID]:
     kind = sniff_kind(data)
@@ -268,7 +283,7 @@ async def create_file_document(
         user=user,
         document=document,
         data=data,
-        variant=variant,
+        options=options,
         demo=demo,
     )
 
@@ -282,7 +297,7 @@ async def create_text_document(
     title: str | None,
     body: str,
     references: str,
-    variant: Verifier = DEFAULT_VARIANT,
+    options: RunOptions = DEFAULT_OPTIONS,
     demo: DemoConfig | None = None,
 ) -> tuple[Document, UUID]:
     body = unicodedata.normalize("NFC", body).strip()
@@ -318,7 +333,7 @@ async def create_text_document(
         user=user,
         document=document,
         data=data,
-        variant=variant,
+        options=options,
         demo=demo,
     )
 

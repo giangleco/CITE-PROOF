@@ -146,15 +146,23 @@ class RunConfig(BaseModel):
         settings: Settings,
         *,
         variant: Verifier,
+        cross_lingual: Literal["X1", "X2"] = "X2",
+        resolver_enabled: bool = False,
         demo: Mapping[str, Any] | None = None,
         scope: RunScope | None = None,
     ) -> Self:
-        """Cấu hình đóng băng cho lần chạy mới, lấy model, effort và giới hạn từ `settings`."""
+        """Cấu hình đóng băng cho lần chạy mới, lấy model, effort và giới hạn từ `settings`.
+
+        `cross_lingual` và `resolver_enabled` (A1) là tùy chọn của admin trên form tạo lần chạy
+        (chức năng #7); mặc định X2, A1 tắt (QĐ-47).
+        """
         agents = {name: dict(values) for name, values in AGENT_DEFAULTS.items()}
         agents[AgentName.EVIDENCE_INVESTIGATOR.value]["enabled"] = variant in _A2_VARIANTS
+        agents[AgentName.REFERENCE_RESOLVER.value]["enabled"] = resolver_enabled
         return cls.model_validate(
             {
                 "variant": variant,
+                "cross_lingual": cross_lingual,
                 "retrieval_k": settings.retrieval_k,
                 "agents": agents,
                 "models": settings.llm_models,
