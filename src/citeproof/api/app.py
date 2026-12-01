@@ -33,9 +33,16 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         finally:
             await engine.dispose()
 
-    app = FastAPI(title="CiteProof", lifespan=lifespan)
+    # Chỉ công bố schema của REST API; Swagger/ReDoc cần script ngoài mà CSP chặn.
+    app = FastAPI(
+        title="CiteProof API",
+        lifespan=lifespan,
+        docs_url=None,
+        redoc_url=None,
+        openapi_url="/api/v1/openapi.json",
+    )
 
-    @app.get("/api/v1/health")
+    @app.get("/api/v1/health", include_in_schema=False)
     async def health(request: Request) -> JSONResponse:
         try:
             async with request.app.state.engine.connect() as conn:
@@ -51,5 +58,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             )
         return JSONResponse(content={"status": "ok", "database": "ok"})
 
+    from citeproof.api.routes import router as api_router
+
+    app.include_router(api_router)
     mount_web(app, resolved)
     return app

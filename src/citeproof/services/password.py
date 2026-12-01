@@ -4,7 +4,8 @@ Token đặt lại: `secrets.token_urlsafe(32)`, DB chỉ lưu SHA-256, dùng m�
 `password_reset_ttl_minutes`; yêu cầu mới vô hiệu token cũ; tối đa
 `password_reset_max_per_hour` yêu cầu mỗi tài khoản mỗi giờ. Link dựng từ
 `Settings.public_url()`, không bao giờ từ header của request. Đổi hoặc đặt lại mật khẩu xóa
-phiên đăng nhập khác (đặt lại: mọi phiên). Không hàm nào log email, token hay mật khẩu.
+phiên đăng nhập khác (đặt lại: mọi phiên) và thu hồi mọi token API. Không hàm nào log email,
+token hay mật khẩu.
 """
 
 import hashlib
@@ -16,7 +17,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from citeproof.core.errors import AuthError, InputError
 from citeproof.core.settings import Settings
-from citeproof.db.models import PasswordResetToken, User, WebSession
+from citeproof.db.models import ApiToken, PasswordResetToken, User, WebSession
 from citeproof.integrations.mail import MailMessage
 from citeproof.services import auth
 
@@ -37,6 +38,16 @@ def _check_new_password(new_password: str) -> None:
         raise InputError(
             f"Mật khẩu cần ít nhất {auth.MIN_PASSWORD_LENGTH} ký tự.", code="PASSWORD_TOO_SHORT"
         )
+
+
+async def _revoke_api_tokens(session: AsyncSession, user_id: object) -> None:
+    """Đổi/đặt lại mật khẩu thu hồi mọi token API: token tạo bằng phiên bị lộ cũng mất hiệu lực."""
+    await session.execute(
+        update(ApiToken)
+        .where(ApiToken.user_id == user_id, ApiToken.revoked_at.is_(None))
+        .values(revoked_at=func.now())
+        .execution_options(synchronize_session=False)
+    )
 
 
 async def _invalidate_pending(session: AsyncSession, user_id: object) -> None:
@@ -76,6 +87,7 @@ async def change_password(
         )
     )
     await _invalidate_pending(session, user.id)
+    await _revoke_api_tokens(session, user.id)
     await session.flush()
 
 
@@ -161,6 +173,7 @@ async def reset_password(session: AsyncSession, *, token: str, new_password: str
     user.password_hash = auth.hash_password(new_password)
     reset.used_at = _now()
     await _invalidate_pending(session, user.id)
+    await _revoke_api_tokens(session, user.id)
     await session.execute(delete(WebSession).where(WebSession.user_id == user.id))
     await session.flush()
     return user
