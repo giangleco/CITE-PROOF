@@ -73,5 +73,5 @@ METADATA_RATE_LIMITS: Mapping[str, float] = MappingProxyType(
 # Nguồn trong nước theo loại (`dspace:<host>`, `opensearch:<host>`, `core`); ghi đè theo tên đầy đủ
 # trong `CITEPROOF_METADATA_RATE_LIMITS`. CORE miễn phí: khoảng 5 request / 10 s.
 VN_SOURCE_RATE_LIMITS: Mapping[str, float] = MappingProxyType(
-    {"dspace": 2.0, "opensearch": 1.0, "core": 0.5}
+    {"dspace": 2.0, "opensearch": 1.0, "core": 0.5, "oai_index": 50.0}
 )

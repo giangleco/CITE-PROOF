@@ -5,7 +5,7 @@ Unpaywall khi người vận hành đặt email liên hệ (QĐ-07). Module này
 (qua `SafeHttpClient`) và lưu thuộc `modules.sources`.
 """
 
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 
 import httpx
 
@@ -26,6 +26,7 @@ def make_resolvers(
     contact_email: str | None,
     timeout_s: float = DEFAULT_TIMEOUT_S,
     limits: HostRateLimits | None = None,
+    extra: Sequence[AccessResolver] = (),
 ) -> list[AccessResolver]:
     """Các nguồn bản mở theo thứ tự thử; Unpaywall chỉ khi có email liên hệ.
 
@@ -40,6 +41,7 @@ def make_resolvers(
     email = (contact_email or "").strip()
     if email:
         resolvers.append(UnpaywallAccess(http, email, timeout_s=timeout_s, limits=limits))
+    resolvers.extend(extra)
     return resolvers
 
 

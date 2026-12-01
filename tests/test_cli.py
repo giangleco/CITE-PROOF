@@ -68,3 +68,75 @@ async def test_seed_sample_command(
     assert await cli.run(["seed-sample", "--email", "U@b.vn"]) == 0
     assert "/report" in capsys.readouterr().out
     assert await cli.run(["seed-sample", "--email", "khong@b.vn"]) == 1
+
+
+@pytest.mark.db
+async def test_harvest_oai_runs_each_endpoint(
+    cli_env: None,
+    clean_db: None,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    from citeproof.services.oai_harvest import HarvestStats
+
+    calls: list[tuple[str, int | None, float]] = []
+
+    async def fake_harvest(
+        session_factory: object, http: object, endpoint: str, **kwargs: object
+    ) -> HarvestStats:
+        calls.append((endpoint, kwargs.get("max_pages"), kwargs["delay_s"]))  # type: ignore[arg-type]
+        return HarvestStats(pages=2, upserted=7, deleted=1)
+
+    monkeypatch.setattr(cli, "harvest", fake_harvest)
+    code = await cli.run(
+        [
+            "harvest-oai",
+            "--endpoint",
+            "https://a.example/oai",
+            "--endpoint",
+            "https://b.example/oai",
+            "--max-pages",
+            "3",
+        ]
+    )
+    assert code == 0
+    assert calls == [("https://a.example/oai", 3, 5.0), ("https://b.example/oai", 3, 5.0)]
+    out = capsys.readouterr().out
+    assert "https://a.example/oai: 2 trang, 7 bản ghi, 1 bản ghi bị xóa" in out
+
+
+@pytest.mark.db
+async def test_harvest_oai_continues_after_a_failing_endpoint(
+    cli_env: None,
+    clean_db: None,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    from citeproof.core.errors import ExternalServiceError
+    from citeproof.services.oai_harvest import HarvestStats
+
+    seen: list[str] = []
+
+    async def fake_harvest(
+        session_factory: object, http: object, endpoint: str, **_: object
+    ) -> HarvestStats:
+        seen.append(endpoint)
+        if endpoint.startswith("https://a."):
+            raise ExternalServiceError("Nguồn OAI-PMH trả lỗi HTTP 500.")
+        return HarvestStats(pages=1, upserted=1, deleted=0)
+
+    monkeypatch.setattr(cli, "harvest", fake_harvest)
+    code = await cli.run(
+        [
+            "harvest-oai",
+            "--endpoint",
+            "https://a.example/oai",
+            "--endpoint",
+            "https://b.example/oai",
+        ]
+    )
+    assert code == 1
+    assert seen == ["https://a.example/oai", "https://b.example/oai"]
+    captured = capsys.readouterr()
+    assert "https://b.example/oai: 1 trang" in captured.out
+    assert "https://a.example/oai: lỗi" in captured.err

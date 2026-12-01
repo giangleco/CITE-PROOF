@@ -127,6 +127,11 @@ class Settings(BaseSettings):
     )
     dspace_opensearch_urls: list[str] = Field(default_factory=list)
     core_api_key: SecretStr | None = None
+    # Chỉ mục OAI-PMH cục bộ của tạp chí OJS (`cli harvest-oai`); tra không gọi mạng.
+    oai_endpoints: list[str] = Field(default_factory=lambda: ["https://vjol.info.vn/index/oai"])
+    oai_crawl_delay_seconds: float = 5.0
+    # Host được tải PDF galley ở S5 (robots.txt cho phép); VJOL cấm tải nên không có mặc định.
+    oai_fulltext_hosts: list[str] = Field(default_factory=list)
     # Số yêu cầu mỗi giây theo nguồn; nguồn không có trong bảng dùng mặc định ở `core.defaults`.
     metadata_rate_limits: dict[str, float] = Field(
         default_factory=lambda: dict(defaults.METADATA_RATE_LIMITS)

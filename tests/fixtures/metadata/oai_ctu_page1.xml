@@ -1,0 +1,142 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<?xml-stylesheet type="text/xsl" href="https://ctujsvn.ctu.edu.vn/lib/pkp/xml/oai2.xsl" ?>
+<OAI-PMH xmlns="http://www.openarchives.org/OAI/2.0/"
+	xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+	xsi:schemaLocation="http://www.openarchives.org/OAI/2.0/
+		http://www.openarchives.org/OAI/2.0/OAI-PMH.xsd">
+	<responseDate>2026-11-30T14:03:16Z</responseDate>
+	<request verb="ListRecords" metadataPrefix="oai_dc">https://ctujsvn.ctu.edu.vn/index.php/ctujsvn/oai</request>
+	<ListRecords>
+		<record>
+			<header>
+				<identifier>oai:ctujsvn.ojs-3211:article/1</identifier>
+				<datestamp>2021-04-20T02:06:36Z</datestamp>
+				<setSpec>ctujsvn:A-CN</setSpec>
+				<setSpec>driver</setSpec>
+			</header>
+			<metadata>
+<oai_dc:dc
+	xmlns:oai_dc="http://www.openarchives.org/OAI/2.0/oai_dc/"
+	xmlns:dc="http://purl.org/dc/elements/1.1/"
+	xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+	xsi:schemaLocation="http://www.openarchives.org/OAI/2.0/oai_dc/
+	http://www.openarchives.org/OAI/2.0/oai_dc.xsd">
+	<dc:title xml:lang="en-US">Speech recognition using hidden Markov model  on FPGA</dc:title>
+	<dc:title xml:lang="vi-VN">ỨNG DỤNG MÔ HÌNH MARKOV ẨN ĐỂ NHẬN DẠNG TIẾNG NÓI TRÊN FPGA</dc:title>
+	<dc:creator>Nguyễn Cao Quí</dc:creator>
+	<dc:subject xml:lang="en-US">Speech recognition</dc:subject>
+	<dc:subject xml:lang="en-US">hidden Markov model</dc:subject>
+	<dc:subject xml:lang="en-US">FPGA</dc:subject>
+	<dc:subject xml:lang="vi-VN">Nhận dạng</dc:subject>
+	<dc:subject xml:lang="vi-VN">tiếng nói</dc:subject>
+	<dc:subject xml:lang="vi-VN">mô hình Markov Ẩn</dc:subject>
+	<dc:subject xml:lang="vi-VN">FPGA</dc:subject>
+	<dc:description xml:lang="en-US">Hidden Markov Model (HMM) is a statistical model, well suited for pattern recognition: speech, image, handwriting,... HM</dc:description>
+	<dc:description xml:lang="vi-VN">Mô hình Markov ẩn (HMM) là một mô hình thống kê, thích hợp ứng dụng trong việc nhận dạng mẫu: tiếng nói, hình ảnh và chữ</dc:description>
+	<dc:publisher xml:lang="vi-VN">Đại học Cần Thơ</dc:publisher>
+	<dc:date>2013-05-01</dc:date>
+	<dc:type>info:eu-repo/semantics/article</dc:type>
+	<dc:type>info:eu-repo/semantics/publishedVersion</dc:type>
+	<dc:format>application/pdf</dc:format>
+	<dc:identifier>https://ctujsvn.ctu.edu.vn/index.php/ctujsvn/article/view/1</dc:identifier>
+	<dc:source xml:lang="en-US">CTU Journal of Science; No. 25 (2013); 1-7</dc:source>
+	<dc:source xml:lang="vi-VN">Tạp chí Khoa học Đại học Cần Thơ; Số. 25 (2013); 1-7</dc:source>
+	<dc:source>2815-5599</dc:source>
+	<dc:source>1859-2333</dc:source>
+	<dc:language>vie</dc:language>
+	<dc:relation>https://ctujsvn.ctu.edu.vn/index.php/ctujsvn/article/view/1/3818</dc:relation>
+</oai_dc:dc>
+			</metadata>
+		</record>
+<record>
+			<header>
+				<identifier>oai:ctujsvn.ojs-3211:article/2</identifier>
+				<datestamp>2021-04-20T02:06:36Z</datestamp>
+				<setSpec>ctujsvn:A-CN</setSpec>
+				<setSpec>driver</setSpec>
+			</header>
+			<metadata>
+<oai_dc:dc
+	xmlns:oai_dc="http://www.openarchives.org/OAI/2.0/oai_dc/"
+	xmlns:dc="http://purl.org/dc/elements/1.1/"
+	xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+	xsi:schemaLocation="http://www.openarchives.org/OAI/2.0/oai_dc/
+	http://www.openarchives.org/OAI/2.0/oai_dc.xsd">
+	<dc:title xml:lang="en-US">Study of some affecting fators on the change in fatty acid profile of Catfish fat based biodiesel</dc:title>
+	<dc:title xml:lang="vi-VN">NGHIÊN CỨU ẢNH HƯỞNG CỦA CHẤT KHÁNG OXY HÓA ĐẾN SỰ THAY ĐỔI THÀNH PHẦN DẦU DIESEL SINH HỌC TỔNG HỢP TỪ MỠ CÁ TRA, CÁ BASA</dc:title>
+	<dc:creator>Nguyễn Văn Đạt</dc:creator>
+	<dc:creator>Toshihiro Hirotsu</dc:creator>
+	<dc:creator>Shinichi Goto</dc:creator>
+	<dc:subject xml:lang="en-US">Biodiesel</dc:subject>
+	<dc:subject xml:lang="en-US">fatty acid  profile</dc:subject>
+	<dc:subject xml:lang="vi-VN">Diesel sinh học</dc:subject>
+	<dc:subject xml:lang="vi-VN">thành phần acid béo</dc:subject>
+	<dc:description xml:lang="en-US">The effects of two types of synthetic antioxidant (EcotiveTM and BHT) on the chemical compositions of Catfish fat based </dc:description>
+	<dc:description xml:lang="vi-VN">ảnh hưởng của hai chất kháng oxi hóa tổng hợp (EcotiveTM và BHT) đến thành phần fatty acid methyl esters của biodiesel t</dc:description>
+	<dc:publisher xml:lang="vi-VN">Đại học Cần Thơ</dc:publisher>
+	<dc:date>2013-05-01</dc:date>
+	<dc:type>info:eu-repo/semantics/article</dc:type>
+	<dc:type>info:eu-repo/semantics/publishedVersion</dc:type>
+	<dc:format>application/pdf</dc:format>
+	<dc:identifier>https://ctujsvn.ctu.edu.vn/index.php/ctujsvn/article/view/2</dc:identifier>
+	<dc:source xml:lang="en-US">CTU Journal of Science; No. 25 (2013); 8-12</dc:source>
+	<dc:source xml:lang="vi-VN">Tạp chí Khoa học Đại học Cần Thơ; Số. 25 (2013); 8-12</dc:source>
+	<dc:source>2815-5599</dc:source>
+	<dc:source>1859-2333</dc:source>
+	<dc:language>vie</dc:language>
+	<dc:relation>https://ctujsvn.ctu.edu.vn/index.php/ctujsvn/article/view/2/3817</dc:relation>
+</oai_dc:dc>
+			</metadata>
+		</record>
+<record>
+			<header>
+				<identifier>oai:ctujsvn.ojs-3211:article/3</identifier>
+				<datestamp>2021-04-20T02:06:36Z</datestamp>
+				<setSpec>ctujsvn:A-CN</setSpec>
+				<setSpec>driver</setSpec>
+			</header>
+			<metadata>
+<oai_dc:dc
+	xmlns:oai_dc="http://www.openarchives.org/OAI/2.0/oai_dc/"
+	xmlns:dc="http://purl.org/dc/elements/1.1/"
+	xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+	xsi:schemaLocation="http://www.openarchives.org/OAI/2.0/oai_dc/
+	http://www.openarchives.org/OAI/2.0/oai_dc.xsd">
+	<dc:title xml:lang="en-US">Images Filtering With Bag-of-Visual-Words and ArcX4-RMNB</dc:title>
+	<dc:title xml:lang="vi-VN">LỌC MÔ HÌNH ẢNH HƯỞNG TÚI TỪ TRỰC QUAN VÀ THUẬT TOÁN ARCX4-RMNB</dc:title>
+	<dc:creator>Nguyễn Minh Trung</dc:creator>
+	<dc:creator>Nguyen Ngoc Hung</dc:creator>
+	<dc:creator>Đỗ Thanh Nghị</dc:creator>
+	<dc:subject xml:lang="en-US">SIFT</dc:subject>
+	<dc:subject xml:lang="en-US">BoVW</dc:subject>
+	<dc:subject xml:lang="en-US">Arcx4-rMNB</dc:subject>
+	<dc:subject xml:lang="en-US">SVM</dc:subject>
+	<dc:subject xml:lang="en-US">C4.5</dc:subject>
+	<dc:subject xml:lang="vi-VN">SIFT</dc:subject>
+	<dc:subject xml:lang="vi-VN">BoVW</dc:subject>
+	<dc:subject xml:lang="vi-VN">Arcx4-rMNB</dc:subject>
+	<dc:subject xml:lang="vi-VN">SVM</dc:subject>
+	<dc:subject xml:lang="vi-VN">C4.5</dc:subject>
+	<dc:description xml:lang="en-US">In this paper, we paper presents a novel approach to detect pornographic images based on the combination of the Scale-in</dc:description>
+	<dc:description xml:lang="vi-VN">Trong bài này, chúng tôi giới thiệu một phương pháp mới phát hiện những ảnh khiêu dâm dựa trên sự kết hợp giữa phương ph</dc:description>
+	<dc:publisher xml:lang="vi-VN">Đại học Cần Thơ</dc:publisher>
+	<dc:date>2013-05-01</dc:date>
+	<dc:type>info:eu-repo/semantics/article</dc:type>
+	<dc:type>info:eu-repo/semantics/publishedVersion</dc:type>
+	<dc:format>application/pdf</dc:format>
+	<dc:identifier>https://ctujsvn.ctu.edu.vn/index.php/ctujsvn/article/view/3</dc:identifier>
+	<dc:source xml:lang="en-US">CTU Journal of Science; No. 25 (2013); 13-21</dc:source>
+	<dc:source xml:lang="vi-VN">Tạp chí Khoa học Đại học Cần Thơ; Số. 25 (2013); 13-21</dc:source>
+	<dc:source>2815-5599</dc:source>
+	<dc:source>1859-2333</dc:source>
+	<dc:language>vie</dc:language>
+	<dc:relation>https://ctujsvn.ctu.edu.vn/index.php/ctujsvn/article/view/3/3816</dc:relation>
+</oai_dc:dc>
+			</metadata>
+		</record>
+
+		<resumptionToken expirationDate="2026-12-01T14:03:16Z"
+			completeListSize="5294"
+			cursor="0">trang-2</resumptionToken>
+	</ListRecords>
+</OAI-PMH>
