@@ -10,6 +10,7 @@ dependencies = [
     "alembic>=1.20.1",
     "anthropic>=2.13,<3",
     "argon2-cffi>=25.1.0",
+    "boto3>=1.44.15",
     "defusedxml>=0.7.1",
     "fastapi>=0.165.0",
     "httpx>=0.28.1",
@@ -63,10 +64,13 @@ markers = [
     "db: needs PostgreSQL",
     "live: calls the configured real LLM provider (needs CITEPROOF_LIVE_LLM=1 and a configured provider)",
     "grobid: calls a live GROBID service (needs CITEPROOF_LIVE_GROBID=1)",
+    "s3: calls a live S3-compatible bucket (needs CITEPROOF_LIVE_S3=1 and CITEPROOF_S3_*)",
 ]
 
 [dependency-groups]
 dev = [
+    "boto3-stubs[s3]>=1.44.15",
+    "moto[s3]>=5.2.6",
     "mypy>=2.4.1",
     "pre-commit>=4.7.0",
     "pytest>=9.2.0",
