@@ -2,10 +2,11 @@
 
 from fastapi import APIRouter
 
-from citeproof.api.routes import me, runs
+from citeproof.api.routes import actions, me, runs
 
 router = APIRouter(prefix="/api/v1")
 router.include_router(me.router)
 router.include_router(runs.router)
+router.include_router(actions.router)
 
 __all__ = ["router"]

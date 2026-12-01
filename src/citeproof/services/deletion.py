@@ -13,6 +13,7 @@ from sqlalchemy import delete, exists, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from citeproof.core.errors import AuthError, NotFoundError
+from citeproof.core.settings import Settings
 from citeproof.db.models import (
     ClaimVerification,
     Document,
@@ -107,10 +108,23 @@ async def delete_document(
 
 
 async def delete_account(
-    session: AsyncSession, storage: Storage, *, user: User, password: str
+    session: AsyncSession,
+    storage: Storage,
+    settings: Settings,
+    *,
+    user: User,
+    password: str,
+    ip: str,
 ) -> None:
-    if not auth.verify_password(user.password_hash, password):
-        raise AuthError("Mật khẩu không đúng.", code="INVALID_CREDENTIALS")
+    """Xóa tài khoản sau khi kiểm mật khẩu như một lần đăng nhập (có giới hạn số lần sai).
+
+    Mật khẩu sai → `AuthError` (đã quá số lần → `RateLimitedError`); caller commit cả khi
+    `AuthError` để lần sai được ghi lại.
+    """
+    try:
+        await auth.authenticate(session, settings, email=user.email, password=password, ip=ip)
+    except AuthError:
+        raise AuthError("Mật khẩu không đúng.", code="WRONG_PASSWORD") from None
     user_id = user.id
     documents = list(
         (await session.execute(select(Document).where(Document.user_id == user_id))).scalars()

@@ -2,6 +2,7 @@
 
 import logging
 from pathlib import Path
+from typing import Any
 from urllib.parse import quote
 
 from fastapi import FastAPI, Request
@@ -26,6 +27,7 @@ logger = logging.getLogger(__name__)
 
 STATIC_DIR = Path(__file__).parent / "static"
 _FORM_OVERHEAD_BYTES = 1_048_576
+_API_INVALID_MESSAGE = "Dữ liệu gửi lên không hợp lệ; xem `details.errors` (loc, type)."
 
 _ERROR_PAGES: dict[int, tuple[str, str]] = {
     400: ("Yêu cầu không hợp lệ", "Dữ liệu gửi lên không đúng. Quay lại trang trước và thử lại."),
@@ -73,7 +75,11 @@ def _api_code(status: int) -> str:
 
 
 def error_response(
-    request: Request, status: int, message: str | None = None, code: str | None = None
+    request: Request,
+    status: int,
+    message: str | None = None,
+    code: str | None = None,
+    details: dict[str, Any] | None = None,
 ) -> Response:
     title, default = _ERROR_PAGES.get(status, _ERROR_PAGES[500])
     if _is_api(request):
@@ -83,7 +89,7 @@ def error_response(
                 "error": {
                     "code": code or _api_code(status),
                     "message": message or default,
-                    "details": {},
+                    "details": details or {},
                 }
             },
         )
@@ -146,6 +152,12 @@ def _install_handlers(app: FastAPI) -> None:
 
     @app.exception_handler(RequestValidationError)
     async def validation_error(request: Request, exc: RequestValidationError) -> Response:
+        if _is_api(request):
+            # Chỉ vị trí và loại lỗi; không trả lại `input` (có thể là mật khẩu, nội dung bài).
+            errors = [
+                {"loc": list(e.get("loc", ())), "type": e.get("type", "")} for e in exc.errors()
+            ]
+            return error_response(request, 400, _API_INVALID_MESSAGE, details={"errors": errors})
         return error_response(request, 400)
 
     @app.exception_handler(Exception)

@@ -3,7 +3,7 @@ import pytest
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from citeproof.db.models import Document, User
+from citeproof.db.models import Document, LoginAttempt, User
 from tests.web.conftest import PASSWORD, login, page_csrf
 from tests.web.report_helpers import sample_run
 
@@ -50,6 +50,9 @@ async def test_account_page_and_wrong_password(
         "/account/delete", data={"csrf_token": token, "password": "sai-roi-nhe"}
     )
     assert response.status_code == 400 and "Mật khẩu không đúng" in response.text
+    async with session_factory() as s:
+        failed = select(func.count()).where(LoginAttempt.succeeded.is_(False))
+        assert await s.scalar(failed) == 1  # tính vào giới hạn đăng nhập
 
 
 @pytest.mark.db
