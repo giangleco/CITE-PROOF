@@ -114,9 +114,9 @@ class Settings(BaseSettings):
     metadata_timeout_seconds: float = 15.0
     # Số tài liệu tham khảo S3 kiểm tra song song trong một lần chạy.
     reference_concurrency: int = 4
-    # Tra bản lưu trữ archive.org cho tài liệu web (FR-15); tắt vì màn hình đồng ý chưa nêu
-    # archive.org (QĐ-42).
-    web_archive_lookup: bool = False
+    # Tra bản lưu trữ archive.org cho tài liệu web (FR-15); màn hình đồng ý nêu archive.org từ
+    # 30/11/2026 (gỡ QĐ-42).
+    web_archive_lookup: bool = True
 
     # Giao diện web (spec web UI §7.10). Các giới hạn [ĐX] chốt sau SPK-05.
     storage_dir: Path = Path("var/storage")
@@ -145,8 +145,8 @@ class Settings(BaseSettings):
     login_max_failures_per_ip: int = 20
     login_window_minutes: int = 15
     # Người đồng ý trước mốc này phải đồng ý lại (FR-63); 24/11/2026: thêm nguồn tải bản mở
-    # (QĐ-43).
-    consent_text_updated_at: datetime = datetime(2026, 11, 24, tzinfo=UTC)
+    # (QĐ-43); 30/11/2026: kiểm tra URL tài liệu web và tra archive.org (FR-15).
+    consent_text_updated_at: datetime = datetime(2026, 11, 30, tzinfo=UTC)
     llm_provider_name: str | None = None
     llm_provider_policy_url: str | None = None
     # IP của reverse proxy được tin X-Forwarded-For (phân tách bằng dấu phẩy); rỗng: không tin ai.

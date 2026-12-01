@@ -114,3 +114,12 @@ def test_prod_env_bucket_versioning_advice_keeps_deletion_promise() -> None:
     text = (ROOT / ".env.production.example").read_text()
     if "versioning" in text:
         assert "NoncurrentVersionExpiration" in text
+
+
+def test_env_examples_match_consent_date_and_archive_default() -> None:
+    defaults = Settings(_env_file=None)
+    date = defaults.consent_text_updated_at.strftime("%Y-%m-%dT%H:%M:%SZ")
+    for name in (".env.example", ".env.production.example"):
+        text = (ROOT / name).read_text()
+        assert f"CITEPROOF_CONSENT_TEXT_UPDATED_AT={date}\n" in text, name
+        assert "CITEPROOF_WEB_ARCHIVE_LOOKUP=true\n" in text, name

@@ -12,6 +12,7 @@
     <ul class="bullets">
       <li>Thông tin trong danh mục tài liệu tham khảo (tên bài, tác giả, năm, DOI) được gửi tới Crossref, OpenAlex và Semantic Scholar để tra cứu.</li>
       <li>Mã DOI và mã arXiv của tài liệu được trích được dùng để tải bản mở từ OpenAlex, Unpaywall, arXiv, ACL Anthology và trang của nhà xuất bản.</li>
+      <li>Địa chỉ web (URL) của tài liệu tham khảo dạng trang web được truy cập trực tiếp để kiểm tra còn hoạt động, và được gửi tới archive.org (Wayback Machine) để tìm bản lưu trữ.</li>
       <li>Các câu có trích dẫn, đoạn văn xung quanh và đoạn nguồn liên quan được gửi tới nhà cung cấp mô hình ngôn ngữ{% if provider %} {{ provider }}{% endif %} để đánh giá.{% if policy_url %} <a href="{{ policy_url }}" rel="noopener noreferrer">Chính sách dữ liệu của nhà cung cấp</a>.{% endif %}</li>
       <li>Bạn xóa được bài và toàn bộ kết quả bất cứ lúc nào, ở trang của từng bài hoặc trang tài khoản.</li>
     </ul>

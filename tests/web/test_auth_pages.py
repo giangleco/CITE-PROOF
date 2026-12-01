@@ -191,6 +191,36 @@ async def test_consent_mentions_open_access_sources(
 
 
 @pytest.mark.db
+async def test_consent_mentions_archive_org_and_url_check(
+    client: httpx.AsyncClient, session_factory: SessionFactory
+) -> None:
+    await login(client, session_factory, consented=False)
+    html = (await client.get("/consent")).text
+    assert (
+        "Địa chỉ web (URL) của tài liệu tham khảo dạng trang web được truy cập trực tiếp để "
+        "kiểm tra còn hoạt động, và được gửi tới archive.org (Wayback Machine) để tìm bản "
+        "lưu trữ."
+    ) in html
+
+
+@pytest.mark.db
+async def test_consent_given_before_archive_text_is_asked_again(
+    client: httpx.AsyncClient, session_factory: SessionFactory
+) -> None:
+    user = await login(client, session_factory)
+    async with session_factory() as s:
+        await s.execute(
+            update(User)
+            .where(User.id == user.id)
+            .values(consent_llm_at=datetime(2026, 11, 29, 12, 0, tzinfo=UTC))
+        )
+        await s.commit()
+    response = await client.get("/documents/new")
+    assert response.status_code == 303
+    assert response.headers["location"] == "/consent?next=%2Fdocuments%2Fnew"
+
+
+@pytest.mark.db
 async def test_consent_given_before_open_access_text_is_asked_again(
     client: httpx.AsyncClient, session_factory: SessionFactory
 ) -> None:

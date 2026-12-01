@@ -2,7 +2,7 @@
 
 URL lấy từ bài của người dùng, nên chỉ tải qua `SafeHttpClient` (chặn SSRF: IP nội bộ, địa
 chỉ metadata đám mây, scheme lạ). Không bao giờ ghi log URL hay câu trả lời. Tra archive.org
-chỉ chạy khi `web_archive_lookup` bật (QĐ-42).
+khi `web_archive_lookup` bật (mặc định từ 30/11/2026) và chỉ cho URL qua được kiểm tra SSRF.
 """
 
 import json
@@ -26,14 +26,35 @@ async def check_url(safe_http: SafeHttpClient, url: str) -> bool | None:
     403 (chặn bot) và 429 (giới hạn tốc độ) không chứng minh URL hỏng nên là "chưa rõ" (None),
     như URL không an toàn hoặc lỗi mạng.
     """
+    alive, _ = await _check(safe_http, url)
+    return alive
+
+
+async def _check(safe_http: SafeHttpClient, url: str) -> tuple[bool | None, bool]:
+    """(còn hoạt động, URL có qua được kiểm tra SSRF không)."""
     try:
         response = await safe_http.get(url)
-    except _FETCH_ERRORS:
-        return None
+    except UnsafeUrlError:
+        return None, False
+    except (FetchError, FetchFailedError):
+        return None, True
     status = response.status_code
     if status in (403, 429):
-        return None
-    return 200 <= status < 400
+        return None, True
+    return 200 <= status < 400, True
+
+
+async def check_web_reference(
+    safe_http: SafeHttpClient, url: str, *, archive: bool
+) -> tuple[bool | None, str | None]:
+    """URL còn hoạt động không và bản lưu archive.org (khi `archive`).
+
+    URL bị chặn (IP nội bộ, metadata đám mây, scheme lạ) không được gửi tới archive.org: địa
+    chỉ nội bộ không có bản lưu công khai, và không có lý do để chuyển nó ra ngoài.
+    """
+    alive, public = await _check(safe_http, url)
+    archived = await archive_lookup(safe_http, url) if archive and public else None
+    return alive, archived
 
 
 async def archive_lookup(safe_http: SafeHttpClient, url: str) -> str | None:
