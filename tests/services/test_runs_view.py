@@ -3,7 +3,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from citeproof.core.enums import JobStatus, RunStatus, StageName
-from citeproof.core.errors import NotFoundError
+from citeproof.core.errors import ConflictError, NotFoundError
 from citeproof.core.settings import Settings
 from citeproof.db.models import Job, LLMCall, VerificationRun
 from citeproof.pipeline.stages import StageRegistry
@@ -152,3 +152,70 @@ async def test_tech_details_sums_llm_calls(
     assert details.models == ["m-1"] and details.prompt_versions == ["judge/v1"]
     assert details.config["variant"] == "V2"
     assert second not in [r[0] for r in details.other_runs]  # tài liệu khác
+
+
+@pytest.mark.db
+async def test_cancel_own_active_run(
+    session_factory: SessionFactory, clean_db: None, settings: Settings
+) -> None:
+    async with session_factory() as s:
+        user = await new_user(s)
+        run_id = await new_run(s, settings, user)
+        await runs_view.cancel(s, user=user, run_id=run_id)
+        await s.commit()
+        view = await runs_view.get_run_view(s, user=user, run_id=run_id)
+    assert view.status == RunStatus.CANCELLED
+    assert view.is_active is False
+    assert view.steps[0].state == "cancelled"
+
+
+@pytest.mark.db
+async def test_cancel_twice_is_noop(
+    session_factory: SessionFactory, clean_db: None, settings: Settings
+) -> None:
+    async with session_factory() as s:
+        user = await new_user(s)
+        run_id = await new_run(s, settings, user)
+        await runs_view.cancel(s, user=user, run_id=run_id)
+        await s.commit()
+        await runs_view.cancel(s, user=user, run_id=run_id)
+
+
+@pytest.mark.db
+async def test_cancel_finished_run_conflicts(
+    session_factory: SessionFactory, clean_db: None, settings: Settings
+) -> None:
+    async with session_factory() as s:
+        user = await new_user(s)
+        run_id = await new_run(s, settings, user)
+        await set_run(s, run_id, status=RunStatus.COMPLETED)
+        with pytest.raises(ConflictError) as exc:
+            await runs_view.cancel(s, user=user, run_id=run_id)
+    assert exc.value.code == "RUN_NOT_ACTIVE"
+
+
+@pytest.mark.db
+async def test_cancel_other_users_run_not_found(
+    session_factory: SessionFactory, clean_db: None, settings: Settings
+) -> None:
+    async with session_factory() as s:
+        owner = await new_user(s)
+        other = await new_user(s, "o@b.vn")
+        run_id = await new_run(s, settings, owner)
+        with pytest.raises(NotFoundError):
+            await runs_view.cancel(s, user=other, run_id=run_id)
+
+
+@pytest.mark.db
+async def test_run_view_exposes_parent_run(
+    session_factory: SessionFactory, clean_db: None, settings: Settings
+) -> None:
+    async with session_factory() as s:
+        user = await new_user(s)
+        parent_id = await new_run(s, settings, user)
+        child_id = await new_run(s, settings, user)
+        await set_run(s, child_id, parent_run_id=parent_id)
+        parent = await runs_view.get_run_view(s, user=user, run_id=parent_id)
+        child = await runs_view.get_run_view(s, user=user, run_id=child_id)
+    assert parent.parent_run_id is None
+    assert child.parent_run_id == parent_id
