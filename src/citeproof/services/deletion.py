@@ -12,7 +12,8 @@ from uuid import UUID
 from sqlalchemy import delete, exists, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from citeproof.core.errors import AuthError, NotFoundError
+from citeproof.core.enums import UserRole
+from citeproof.core.errors import AuthError, ConflictError, NotFoundError
 from citeproof.core.settings import Settings
 from citeproof.db.models import (
     ClaimVerification,
@@ -107,24 +108,47 @@ async def delete_document(
     await _cleanup_storage(session, storage, user.id, [document_id])
 
 
-async def delete_account(
-    session: AsyncSession,
-    storage: Storage,
-    settings: Settings,
-    *,
-    user: User,
-    password: str,
-    ip: str,
-) -> None:
-    """Xóa tài khoản sau khi kiểm mật khẩu như một lần đăng nhập (có giới hạn số lần sai).
+LAST_ADMIN_MESSAGE = "Không thể khóa hoặc xóa quản trị viên đang hoạt động cuối cùng."
 
-    Mật khẩu sai → `AuthError` (đã quá số lần → `RateLimitedError`); caller commit cả khi
-    `AuthError` để lần sai được ghi lại.
-    """
-    try:
-        await auth.authenticate(session, settings, email=user.email, password=password, ip=ip)
-    except AuthError:
-        raise AuthError("Mật khẩu không đúng.", code="WRONG_PASSWORD") from None
+
+async def ensure_not_last_active_admin(session: AsyncSession, *, user_id: UUID) -> User:
+    """Khóa dòng người dùng đích và các admin đang hoạt động theo thứ tự `id` (tránh deadlock),
+    trả về người dùng đích và chặn nếu thao tác làm hệ thống mất admin hoạt động cuối cùng."""
+    await session.execute(
+        select(User.id)
+        .where(
+            User.deleted_at.is_(None),
+            or_(
+                User.id == user_id,
+                (User.role == UserRole.ADMIN.value) & User.is_active.is_(True),
+            ),
+        )
+        .order_by(User.id)
+        .with_for_update()
+    )
+    target = (
+        await session.execute(select(User).where(User.id == user_id, User.deleted_at.is_(None)))
+    ).scalar_one_or_none()
+    if target is None:
+        raise NotFoundError()
+    if target.role == UserRole.ADMIN.value and target.is_active:
+        other_active_admin = await session.scalar(
+            select(User.id)
+            .where(
+                User.role == UserRole.ADMIN.value,
+                User.is_active.is_(True),
+                User.deleted_at.is_(None),
+                User.id != target.id,
+            )
+            .limit(1)
+        )
+        if other_active_admin is None:
+            raise ConflictError(LAST_ADMIN_MESSAGE, code="LAST_ADMIN_REQUIRED")
+    return target
+
+
+async def purge_user(session: AsyncSession, storage: Storage, *, user: User) -> None:
+    """Xóa vĩnh viễn người dùng cùng toàn bộ tài liệu, phiên, phản hồi, mã mời chưa dùng và file."""
     user_id = user.id
     documents = list(
         (await session.execute(select(Document).where(Document.user_id == user_id))).scalars()
@@ -142,3 +166,27 @@ async def delete_account(
         await storage.delete_prefix(f"documents/{user_id}")
     except (OSError, ValueError) as exc:
         logger.warning("storage_cleanup_failed", extra={"error_type": type(exc).__name__})
+
+
+async def delete_account(
+    session: AsyncSession,
+    storage: Storage,
+    settings: Settings,
+    *,
+    user: User,
+    password: str,
+    ip: str,
+) -> None:
+    """Xóa tài khoản sau khi kiểm mật khẩu như một lần đăng nhập (có giới hạn số lần sai).
+
+    Mật khẩu sai → `AuthError` (đã quá số lần → `RateLimitedError`); caller commit cả khi
+    `AuthError` để lần sai được ghi lại.
+    """
+    try:
+        await auth.authenticate(session, settings, email=user.email, password=password, ip=ip)
+    except AuthError as exc:
+        if exc.code == "ACCOUNT_LOCKED":
+            raise
+        raise AuthError("Mật khẩu không đúng.", code="WRONG_PASSWORD") from None
+    target = await ensure_not_last_active_admin(session, user_id=user.id)
+    await purge_user(session, storage, user=target)

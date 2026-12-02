@@ -13,7 +13,14 @@ from fastapi.responses import RedirectResponse, Response
 from citeproof.core.enums import UserRole
 from citeproof.core.errors import ConflictError, InputError
 from citeproof.services import admin, auth
-from citeproof.web.deps import Csrf, CurrentUser, Db, require_admin, rollback_keeping_user
+from citeproof.web.deps import (
+    AppStorage,
+    Csrf,
+    CurrentUser,
+    Db,
+    require_admin,
+    rollback_keeping_user,
+)
 from citeproof.web.rendering import render
 
 router = APIRouter()
@@ -23,6 +30,11 @@ INVITE_MAX_DAYS = 90
 INVITE_DEFAULT_DAYS = 14
 _ROLES = {role.value: role for role in (UserRole.USER, UserRole.ADMIN)}
 _NO_STORE = {"Cache-Control": "no-store"}
+_DONE_MESSAGES = {
+    "locked": "Đã khóa tài khoản.",
+    "unlocked": "Đã mở khóa tài khoản.",
+    "deleted": "Đã xóa tài khoản vĩnh viễn.",
+}
 
 
 async def _users_page(
@@ -32,8 +44,10 @@ async def _users_page(
     *,
     status: int = 200,
     error: str | None = None,
+    moderation_error: str | None = None,
     form: dict[str, str] | None = None,
     created: str | None = None,
+    done: str | None = None,
 ) -> Response:
     return render(
         request,
@@ -41,8 +55,10 @@ async def _users_page(
         {
             "users": await admin.list_users(db),
             "error": error,
+            "moderation_error": moderation_error,
             "form": form or {},
             "created": created == "1",
+            "done_message": _DONE_MESSAGES.get(done or ""),
         },
         current=current,
         nav="admin",
@@ -87,9 +103,13 @@ async def admin_root(current: AdminUser) -> Response:
 
 @router.get("/admin/users")
 async def users_page(
-    request: Request, db: Db, current: AdminUser, created: str | None = None
+    request: Request,
+    db: Db,
+    current: AdminUser,
+    created: str | None = None,
+    done: str | None = None,
 ) -> Response:
-    return await _users_page(request, db, current, created=created)
+    return await _users_page(request, db, current, created=created, done=done)
 
 
 @router.post("/admin/users", dependencies=[Csrf])
@@ -120,6 +140,40 @@ async def create_user(
         return await _users_page(request, db, current, status=400, error=str(exc), form=form)
     # Không đưa email vào URL: query string nằm trong access log.
     return RedirectResponse("/admin/users?created=1", status_code=303)
+
+
+@router.post("/admin/users/{user_id}/lock", dependencies=[Csrf])
+async def lock_user(request: Request, db: Db, current: AdminUser, user_id: UUID) -> Response:
+    try:
+        await admin.set_user_active(db, actor=current.user, user_id=user_id, is_active=False)
+        await db.commit()
+    except ConflictError as exc:
+        await rollback_keeping_user(db, current)
+        return await _users_page(request, db, current, status=409, moderation_error=str(exc))
+    return RedirectResponse("/admin/users?done=locked", status_code=303)
+
+
+@router.post("/admin/users/{user_id}/unlock", dependencies=[Csrf])
+async def unlock_user(request: Request, db: Db, current: AdminUser, user_id: UUID) -> Response:
+    try:
+        await admin.set_user_active(db, actor=current.user, user_id=user_id, is_active=True)
+        await db.commit()
+    except ConflictError as exc:
+        await rollback_keeping_user(db, current)
+        return await _users_page(request, db, current, status=409, moderation_error=str(exc))
+    return RedirectResponse("/admin/users?done=unlocked", status_code=303)
+
+
+@router.post("/admin/users/{user_id}/delete", dependencies=[Csrf])
+async def delete_user(
+    request: Request, db: Db, storage: AppStorage, current: AdminUser, user_id: UUID
+) -> Response:
+    try:
+        await admin.delete_user(db, storage, actor=current.user, user_id=user_id)
+    except ConflictError as exc:
+        await rollback_keeping_user(db, current)
+        return await _users_page(request, db, current, status=409, moderation_error=str(exc))
+    return RedirectResponse("/admin/users?done=deleted", status_code=303)
 
 
 @router.get("/admin/invites")

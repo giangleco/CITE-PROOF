@@ -110,6 +110,9 @@ RUN_STATUS: Mapping[RunStatus, Badge] = {
     RunStatus.CANCELLED: Badge("Đã hủy", "i-unver", "neutral"),
 }
 
+USER_ACTIVE = Badge("Hoạt động", "i-ok", "ok")
+USER_LOCKED = Badge("Đã khóa", "i-unsup", "contra")
+
 REF_TYPES: Mapping[RefType, str] = {
     RefType.ARTICLE: "Bài báo",
     RefType.CONFERENCE: "Bài hội nghị",
