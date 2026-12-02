@@ -94,6 +94,24 @@ Không cấu hình provider nào (không có khóa Anthropic, hoặc `openai_com
 
 GROBID đã chạy sẵn trong compose (cổng 8070, worker gọi qua `http://grobid:8070`); không cần cài thêm. Khi GROBID không truy cập được, bước đọc PDF dùng `pypdfium2` dự phòng.
 
+### Chỉ mục tạp chí Việt Nam (OAI-PMH)
+
+`harvest-oai` tải danh mục bài báo (tiêu đề, tác giả, năm, tạp chí, DOI, link; không có toàn văn) của các endpoint trong `CITEPROOF_OAI_ENDPOINTS` (mặc định VJOL) vào bảng `oai_records`. Bước tra cứu tài liệu tham khảo dùng bảng này để xác minh bài tạp chí trong nước không có DOI, chỉ khi tài liệu là tiếng Việt (hoặc luận văn không DOI) và các nguồn quốc tế không khớp. Bảng trống thì nguồn này không tìm được gì.
+
+**Chạy trên máy chủ, không chạy đủ ở máy cá nhân:** lần đầu với VJOL mất vài giờ (`Crawl-delay: 5` giây mỗi trang). Ở local chỉ thử vài trang:
+
+```bash
+uv run python -m citeproof.cli harvest-oai --max-pages 5
+```
+
+Khi triển khai pilot, service `oai-harvest` trong `docker-compose.prod.yml` tự chạy ngay khi khởi động rồi lặp lại mỗi 24 giờ; không cần chạy tay. Bị ngắt giữa chừng (khởi động lại, mất mạng) thì lần sau tiếp tục từ chỗ dở; các lần sau chỉ tải bài mới. Theo dõi trên máy chủ:
+
+```bash
+docker compose -f docker-compose.prod.yml --env-file .env.production logs -f oai-harvest
+docker compose -f docker-compose.prod.yml --env-file .env.production exec db \
+  psql -U citeproof -d citeproof -c "select count(*) from oai_records"
+```
+
 ### Đánh giá
 
 ```bash
