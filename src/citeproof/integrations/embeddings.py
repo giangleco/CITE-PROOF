@@ -55,7 +55,8 @@ class OpenAICompatibleEmbedder:
                     encoding_format="float",
                 )
             )
-            ordered = sorted(response.data, key=lambda item: item.index)
+            # Gemini bỏ trường `index` khi bằng 0 (mặc định proto3) → SDK trả None.
+            ordered = sorted(response.data, key=lambda item: item.index or 0)
             if len(ordered) != len(batch):
                 raise InternalError(f"{self.name}: số vector không khớp số văn bản")
             for item in ordered:
