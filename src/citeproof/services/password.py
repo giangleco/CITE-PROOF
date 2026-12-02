@@ -104,7 +104,7 @@ async def request_reset(
     user = (
         await session.execute(
             select(User)
-            .where(User.email == email_norm, User.deleted_at.is_(None))
+            .where(User.email == email_norm, User.deleted_at.is_(None), User.is_active.is_(True))
             .with_for_update()
         )
     ).scalar_one_or_none()
@@ -155,7 +155,12 @@ async def _valid_token_row(
     if row is None:
         raise InputError(_INVALID, code="RESET_TOKEN_INVALID")
     reset, user = row
-    if reset.used_at is not None or reset.expires_at <= _now() or user.deleted_at is not None:
+    if (
+        reset.used_at is not None
+        or reset.expires_at <= _now()
+        or user.deleted_at is not None
+        or not user.is_active
+    ):
         raise InputError(_INVALID, code="RESET_TOKEN_INVALID")
     return reset, user
 

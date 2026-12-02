@@ -6,7 +6,7 @@ from uuid import UUID
 from fastapi import APIRouter, Form, Request
 from fastapi.responses import RedirectResponse, Response
 
-from citeproof.core.errors import AuthError, InputError, RateLimitedError
+from citeproof.core.errors import AuthError, ConflictError, InputError, RateLimitedError
 from citeproof.services import api_tokens, deletion, password
 from citeproof.web.deps import (
     SESSION_COOKIE,
@@ -139,6 +139,9 @@ async def account_delete(
         await db.commit()  # ghi lại lần nhập sai cho giới hạn đăng nhập
         status = 429 if isinstance(exc, RateLimitedError) else 400
         return await _account(request, db, current, status=status, extra={"error": str(exc)})
+    except ConflictError as exc:
+        await rollback_keeping_user(db, current)
+        return await _account(request, db, current, status=409, extra={"error": str(exc)})
     response = RedirectResponse("/login", status_code=303)
     response.delete_cookie(SESSION_COOKIE, path="/")
     return response

@@ -33,6 +33,7 @@ _hasher = PasswordHasher()
 _DUMMY_HASH = _hasher.hash("citeproof-dummy-password")
 
 INVALID_CREDENTIALS = "Email hoặc mật khẩu không đúng."
+ACCOUNT_LOCKED = "Tài khoản đã bị khóa. Vui lòng liên hệ quản trị viên."
 
 
 def _sha256(value: str) -> str:
@@ -163,14 +164,22 @@ async def authenticate(
             select(User).where(User.email == email_norm, User.deleted_at.is_(None))
         )
     ).scalar_one_or_none()
-    ok = verify_password(user.password_hash if user else _DUMMY_HASH, password) and user is not None
+    password_ok = (
+        verify_password(user.password_hash if user else _DUMMY_HASH, password) and user is not None
+    )
     await session.execute(
         delete(LoginAttempt).where(LoginAttempt.created_at < now - _ATTEMPT_RETENTION)
     )
-    session.add(LoginAttempt(email_norm=email_norm, ip=ip, succeeded=ok))
-    await session.flush()
-    if not ok or user is None:
+    if not password_ok or user is None:
+        session.add(LoginAttempt(email_norm=email_norm, ip=ip, succeeded=False))
+        await session.flush()
         raise AuthError(INVALID_CREDENTIALS, code="INVALID_CREDENTIALS")
+    if not user.is_active:
+        session.add(LoginAttempt(email_norm=email_norm, ip=ip, succeeded=False))
+        await session.flush()
+        raise AuthError(ACCOUNT_LOCKED, code="ACCOUNT_LOCKED")
+    session.add(LoginAttempt(email_norm=email_norm, ip=ip, succeeded=True))
+    await session.flush()
     return user
 
 
@@ -202,6 +211,7 @@ async def load_session(
                 WebSession.token_hash == _sha256(token),
                 WebSession.expires_at > now,
                 User.deleted_at.is_(None),
+                User.is_active.is_(True),
             )
         )
     ).first()

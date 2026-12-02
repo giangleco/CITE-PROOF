@@ -25,9 +25,10 @@ def _vector(seed: int) -> list[float]:
 
 
 class _Api:
-    def __init__(self, *, status: int = 200, dim: int = DIM) -> None:
+    def __init__(self, *, status: int = 200, dim: int = DIM, omit_zero_index: bool = False) -> None:
         self.status = status
         self.dim = dim
+        self.omit_zero_index = omit_zero_index
         self.requests: list[dict[str, Any]] = []
 
     def __call__(self, request: httpx.Request) -> httpx.Response:
@@ -43,6 +44,9 @@ class _Api:
             }
             for i, t in enumerate(body["input"])
         ]
+        if self.omit_zero_index:
+            # Gemini (cổng tương thích OpenAI) bỏ trường `index` khi bằng 0 (mặc định proto3).
+            del data[0]["index"]
         data.reverse()  # API không bảo đảm thứ tự: client phải xếp theo `index`
         return httpx.Response(
             200,
@@ -71,6 +75,13 @@ async def test_embed_batches_preserve_order() -> None:
     assert [len(r["input"]) for r in api.requests] == [32, 32, 6]
     assert [v[0] for v in vectors] == [float(len(t)) for t in texts]
     assert all(len(v) == DIM for v in vectors)
+
+
+async def test_missing_zero_index_treated_as_first() -> None:
+    api = _Api(omit_zero_index=True)
+    texts = ["x" * (i + 1) for i in range(5)]
+    vectors = await _embedder(api).embed(texts)
+    assert [v[0] for v in vectors] == [float(len(t)) for t in texts]
 
 
 async def test_dimensions_sent_only_when_configured() -> None:

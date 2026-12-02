@@ -123,17 +123,18 @@ def anonymous_csrf_token(request: Request) -> tuple[str, bool]:
 
 
 async def verify_csrf(request: Request, current: MaybeUser) -> None:
-    if current is None and request.cookies.get(SESSION_COOKIE):
-        # Phiên đã hết hạn: đưa người dùng tới trang đăng nhập thay vì báo biểu mẫu hỏng.
-        raise LoginRequired
     given = request.headers.get(CSRF_HEADER)
     if not given:
         form = await request.form()
         value = form.get("csrf_token")
         given = value if isinstance(value, str) else None
     expected = current.web_session.csrf_token if current else request.cookies.get(CSRF_COOKIE)
-    if not tokens_match(expected, given):
-        raise CsrfError
+    if tokens_match(expected, given):
+        return
+    if current is None and request.cookies.get(SESSION_COOKIE):
+        # Phiên đã hết hạn hoặc bị thu hồi: đưa tới trang đăng nhập thay vì báo biểu mẫu hỏng.
+        raise LoginRequired
+    raise CsrfError
 
 
 Csrf = Depends(verify_csrf)

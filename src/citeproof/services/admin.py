@@ -9,16 +9,20 @@ from datetime import UTC, datetime
 from typing import Literal
 from uuid import UUID
 
-from sqlalchemy import select
+from sqlalchemy import delete, func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased
 
 from citeproof.core.errors import ConflictError, NotFoundError
-from citeproof.db.models import Invite, User
+from citeproof.db.models import Invite, PasswordResetToken, User, WebSession
+from citeproof.services import deletion
+from citeproof.storage import Storage
 
 InviteStatus = Literal["active", "used", "expired"]
 # Trang admin chỉ hiện chừng này mã mời gần nhất.
 INVITE_LIST_LIMIT = 200
+SELF_LOCK_MESSAGE = "Không thể tự khóa hoặc mở khóa tài khoản đang đăng nhập."
+SELF_DELETE_MESSAGE = "Không thể tự xóa tài khoản đang đăng nhập."
 
 
 @dataclass(frozen=True)
@@ -27,6 +31,7 @@ class UserRow:
     email: str
     display_name: str
     role: str
+    is_active: bool
     created_at: datetime
     consent_llm_at: datetime | None
 
@@ -63,6 +68,7 @@ async def list_users(session: AsyncSession) -> list[UserRow]:
             email=user.email,
             display_name=user.display_name,
             role=user.role,
+            is_active=user.is_active,
             created_at=user.created_at,
             consent_llm_at=user.consent_llm_at,
         )
@@ -108,3 +114,42 @@ async def revoke_invite(session: AsyncSession, invite_id: UUID) -> None:
         raise ConflictError("Mã mời này đã được dùng hoặc đã hết hạn.", code="INVITE_NOT_ACTIVE")
     invite.expires_at = now
     await session.flush()
+
+
+async def set_user_active(
+    session: AsyncSession, *, actor: User, user_id: UUID, is_active: bool
+) -> User:
+    """Khóa hoặc mở khóa tài khoản người dùng khác; khi khóa sẽ thu hồi ngay mọi phiên đăng nhập."""
+    if actor.id == user_id:
+        raise ConflictError(SELF_LOCK_MESSAGE, code="SELF_ACTION_FORBIDDEN")
+    if is_active:
+        target = (
+            await session.execute(
+                select(User).where(User.id == user_id, User.deleted_at.is_(None)).with_for_update()
+            )
+        ).scalar_one_or_none()
+        if target is None:
+            raise NotFoundError()
+        target.is_active = True
+    else:
+        target = await deletion.ensure_not_last_active_admin(session, user_id=user_id)
+        target.is_active = False
+        await session.execute(delete(WebSession).where(WebSession.user_id == target.id))
+        await session.execute(
+            update(PasswordResetToken)
+            .where(PasswordResetToken.user_id == target.id, PasswordResetToken.used_at.is_(None))
+            .values(used_at=func.now())
+            .execution_options(synchronize_session=False)
+        )
+    await session.flush()
+    return target
+
+
+async def delete_user(
+    session: AsyncSession, storage: Storage, *, actor: User, user_id: UUID
+) -> None:
+    """Xóa vĩnh viễn người dùng khác cùng dữ liệu liên quan (dùng chung `deletion.purge_user`)."""
+    if actor.id == user_id:
+        raise ConflictError(SELF_DELETE_MESSAGE, code="SELF_ACTION_FORBIDDEN")
+    target = await deletion.ensure_not_last_active_admin(session, user_id=user_id)
+    await deletion.purge_user(session, storage, user=target)

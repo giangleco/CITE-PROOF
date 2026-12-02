@@ -97,7 +97,12 @@ async def authenticate_token(session: AsyncSession, plain: str) -> User | None:
         await session.execute(
             select(ApiToken, User)
             .join(User, User.id == ApiToken.user_id)
-            .where(ApiToken.token_hash == _sha256(plain), User.deleted_at.is_(None), *_active(now))  # type: ignore[arg-type]
+            .where(
+                ApiToken.token_hash == _sha256(plain),
+                User.deleted_at.is_(None),
+                User.is_active.is_(True),
+                *_active(now),  # type: ignore[arg-type]
+            )
         )
     ).one_or_none()
     if row is None:
