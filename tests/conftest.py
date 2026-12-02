@@ -99,6 +99,7 @@ def settings(database_url: str, tmp_path: Path) -> Settings:
     """Settings môi trường local dùng DB test và thư mục storage tạm."""
     # Nguồn trong nước tắt: test cũ không gọi kho VNU; test của chức năng #2 tự bật.
     return Settings(
+        _env_file=None,  # type: ignore[call-arg]
         database_url=database_url,
         env="local",
         storage_dir=tmp_path / "storage",

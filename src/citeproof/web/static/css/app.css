@@ -203,6 +203,7 @@ fieldset.demo legend { padding: 0 6px; font-weight: 500; }
 .doc-title:hover { text-decoration: underline; }
 .doc-sub { font-size: var(--fs-small); color: var(--ink-3); }
 .cell-actions { text-align: right; }
+.cell-actions .row { justify-content: flex-end; gap: 6px; flex-wrap: nowrap; }
 .empty { padding: 32px var(--pad); display: grid; gap: 12px; justify-items: start; }
 
 /* ---------- Tab, chip ---------- */

@@ -24,6 +24,7 @@ _CSRF_RE = re.compile(r'name="csrf_token" value="([^"]+)"')
 @pytest.fixture
 def web_settings(database_url: str, tmp_path: Path) -> Settings:
     return Settings(
+        _env_file=None,  # type: ignore[call-arg]
         database_url=database_url,
         env="local",
         storage_dir=tmp_path / "storage",

@@ -1,11 +1,13 @@
 {% extends "base.html" %}
-{% from "partials/ui.html" import csrf, field_error, notice %}
+{% from "partials/ui.html" import badge, csrf, field_error, notice %}
 {% block title %}Quản trị người dùng | CiteProof{% endblock %}
 {% block content %}
 <div class="stack">
   <div class="page-head"><div><h1>Quản trị</h1><p class="lede">Tạo tài khoản và mã mời cho người dùng thử.</p></div></div>
   {% set tab = 'users' %}{% include "partials/admin_tabs.html" %}
   {% if created %}{{ notice("Đã tạo tài khoản.") }}{% endif %}
+  {% if done_message %}{{ notice(done_message) }}{% endif %}
+  {% if moderation_error %}{{ notice(moderation_error, "err") }}{% endif %}
   <form class="panel form" method="post" action="/admin/users">
     {{ csrf(csrf_token) }}
     <h2 class="m0">Tạo tài khoản</h2>
@@ -37,19 +39,73 @@
   </form>
   <div class="panel table-wrap">
     <table class="doc-table">
-      <thead><tr><th scope="col">Email</th><th scope="col">Tên hiển thị</th><th scope="col">Vai trò</th><th scope="col" class="col-date">Tạo lúc</th><th scope="col">Đồng ý dữ liệu</th></tr></thead>
+      <thead>
+        <tr>
+          <th scope="col">Email</th>
+          <th scope="col">Tên hiển thị</th>
+          <th scope="col">Vai trò</th>
+          <th scope="col">Trạng thái</th>
+          <th scope="col" class="col-date">Tạo lúc</th>
+          <th scope="col">Đồng ý dữ liệu</th>
+          <th scope="col"><span class="sr">Thao tác</span></th>
+        </tr>
+      </thead>
       <tbody>
       {% for u in users %}
         <tr>
           <td class="break">{{ u.email }}</td>
           <td>{{ u.display_name }}</td>
           <td>{{ 'Nghiên cứu viên' if u.role == 'admin' else 'Người dùng' }}</td>
+          <td>{{ badge(labels.USER_ACTIVE if u.is_active else labels.USER_LOCKED) }}</td>
           <td class="col-date muted small">{{ u.created_at | vn_time }}</td>
           <td class="muted small">{{ u.consent_llm_at | vn_time if u.consent_llm_at else 'Chưa đồng ý' }}</td>
+          <td class="cell-actions">
+            {% if u.id == current.user.id %}
+            <span class="muted small">Bạn</span>
+            {% else %}
+            <div class="row">
+              {% if u.is_active %}
+              <button class="btn small ghost" type="button" data-dialog="lock-user-{{ u.id }}">Khóa</button>
+              {% else %}
+              <form method="post" action="/admin/users/{{ u.id }}/unlock">
+                {{ csrf(csrf_token) }}
+                <button class="btn small ghost" type="submit">Mở khóa</button>
+              </form>
+              {% endif %}
+              <button class="btn small danger" type="button" data-dialog="delete-user-{{ u.id }}">Xóa</button>
+            </div>
+            {% endif %}
+          </td>
         </tr>
       {% endfor %}
       </tbody>
     </table>
   </div>
+  {% for u in users if u.id != current.user.id %}
+  {% if u.is_active %}
+  <dialog id="lock-user-{{ u.id }}" aria-labelledby="lock-title-{{ u.id }}">
+    <form class="form" method="post" action="/admin/users/{{ u.id }}/lock">
+      {{ csrf(csrf_token) }}
+      <h2 id="lock-title-{{ u.id }}" class="m0">Khóa tài khoản này?</h2>
+      <p class="m0 lede">Tài khoản <strong class="break">{{ u.email }}</strong> sẽ bị đăng xuất khỏi mọi phiên hiện tại và tạm thời không thể đăng nhập hay dùng API cho đến khi được mở khóa lại.</p>
+      <div class="dialog-actions">
+        <button class="btn ghost" type="button" data-close-dialog>Hủy</button>
+        <button class="btn danger" type="submit">Khóa tài khoản</button>
+      </div>
+    </form>
+  </dialog>
+  {% endif %}
+  <dialog id="delete-user-{{ u.id }}" aria-labelledby="delete-title-{{ u.id }}">
+    <form class="form" method="post" action="/admin/users/{{ u.id }}/delete">
+      {{ csrf(csrf_token) }}
+      <h2 id="delete-title-{{ u.id }}" class="m0">Xóa vĩnh viễn tài khoản này?</h2>
+      <p class="m0 lede">Tài khoản <strong class="break">{{ u.email }}</strong> cùng mọi bài, tệp, kết quả kiểm tra và phản hồi liên quan sẽ bị xóa vĩnh viễn. Thao tác này không thể khôi phục.</p>
+      <div class="dialog-actions">
+        <button class="btn ghost" type="button" data-close-dialog>Giữ lại</button>
+        <button class="btn danger" type="submit">Xóa vĩnh viễn</button>
+      </div>
+    </form>
+  </dialog>
+  {% endfor %}
 </div>
 {% endblock %}
