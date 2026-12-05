@@ -8,7 +8,8 @@
    rồi bước leo thang tùy chọn (A1, `AgentResolver`) trên cùng gateway.
 2. Tài liệu có URL mà không có DOI hợp lệ (mọi loại: GROBID hay nhận nhầm trang web thành
    loại khác): kiểm tra URL qua `SafeHttpClient`; tra archive.org khi `web_archive_lookup` bật
-   và URL qua được kiểm tra SSRF. Có DOI thì liên kết DOI là nguồn chuẩn, không kiểm tra URL.
+   và URL qua được kiểm tra SSRF. Có DOI (kể cả URL là liên kết doi.org) thì liên kết DOI là
+   nguồn chuẩn, không kiểm tra URL.
 3. Ghi `works` (nếu khớp) và `reference_checks` trong một giao dịch rào lease ngắn. Mọi lời
    gọi mạng xong trước giao dịch đó.
 
@@ -164,7 +165,7 @@ class CheckReferencesStage:
             result = _lookup_failed()
         outcome = await self._escalate(ctx, gateway, entry, result, info)
         url = entry.parsed.url
-        if url and normalize_doi(entry.parsed.doi) is None:
+        if url and normalize_doi(entry.parsed.doi) is None and normalize_doi(url) is None:
             alive, archived = await check_web_reference(
                 self._deps.safe_http, url, archive=self._deps.settings.web_archive_lookup
             )

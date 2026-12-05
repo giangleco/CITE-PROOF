@@ -988,3 +988,17 @@ async def test_reference_with_doi_skips_url_check(
     assert check.url_alive is None
     assert check.archive_url is None
     assert api.web_requests == []
+
+
+@pytest.mark.db
+async def test_doi_link_url_without_parsed_doi_skips_url_check(
+    session_factory: SessionFactory, clean_db: None, settings: Settings
+) -> None:
+    # Đường LLM không tách DOI từ URL: liên kết doi.org vẫn là DOI, không kiểm tra như trang web.
+    api = FakeApis(pages={"doi.org": 200})
+    deps = api.deps(settings, session_factory)
+    ref = _ref(HE_TITLE, RefType.UNKNOWN, url="https://doi.org/10.1109/CVPR.2016.90")
+    _, [check] = await _check(session_factory, deps, [ref])
+    assert check.url_alive is None
+    assert check.archive_url is None
+    assert api.web_requests == []
