@@ -32,7 +32,7 @@ CiteProof là công cụ hỗ trợ người đọc: mọi kết luận đều c
 | `MATCHED` | Đã xác minh | Tìm thấy bài khớp, thông tin đúng |
 | `METADATA_MISMATCH` | Lệch thông tin | Tìm thấy bài nhưng tác giả, năm hoặc DOI khác với bài viết (báo cáo nêu rõ trường nào lệch) |
 | `NOT_FOUND_IN_SEARCHED_SOURCES` | Chưa tìm thấy trong nguồn đã tra | Không nguồn nào có bài này; báo cáo liệt kê các nguồn đã tra |
-| `UNSUPPORTED_TYPE` | Loại tài liệu chưa hỗ trợ tra cứu | Trang web, luận văn, tài liệu khác không có DOI (trang web có URL vẫn được kiểm tra URL và archive.org) |
+| `UNSUPPORTED_TYPE` | Loại tài liệu chưa hỗ trợ tra cứu | Trang web, luận văn, tài liệu khác không có DOI (tài liệu có URL vẫn được kiểm tra URL và archive.org) |
 | `PARSE_FAILED` | Chưa tách được thông tin | Không đọc được tiêu đề lẫn DOI từ chuỗi tham khảo |
 | `LOOKUP_FAILED` | Chưa tra được, lỗi kết nối | Mọi nguồn đều lỗi; có nút tra lại |
 
@@ -117,7 +117,7 @@ Kết quả cấp tài liệu (S1, S2, S4) và cấp nguồn (S5, S6) được t
 ### 3.1. Tra cứu tài liệu tham khảo (S3)
 
 1. Không có tiêu đề lẫn DOI → `PARSE_FAILED`, không tra.
-2. Trang web, luận văn, loại khác không có DOI → `UNSUPPORTED_TYPE`. Trang web có URL: kiểm tra URL còn hoạt động và tìm bản lưu trên **archive.org**.
+2. Trang web, luận văn, loại khác không có DOI → `UNSUPPORTED_TYPE`. Mọi tài liệu không có DOI mà có URL (kể cả khi GROBID không nhận ra là trang web): kiểm tra URL còn hoạt động và tìm bản lưu trên **archive.org**; báo cáo hiện kết quả này và gợi ý kiểm tra liên kết không truy cập được.
 3. Có DOI → **Crossref** theo DOI → **OpenAlex** theo DOI.
 4. Chưa khớp và có tiêu đề → tìm theo tiêu đề ở **Crossref** → **OpenAlex** → **Semantic Scholar**, dừng ở nguồn đầu tiên có bài khớp.
 5. Tài liệu có chữ tiếng Việt (hoặc luận văn tiếng Việt không DOI) → nguồn trong nước: **chỉ mục OAI-PMH cục bộ** (mặc định VJOL, tra trong DB) → **DSpace REST** (mặc định kho ĐHQGHN) → **DSpace OpenSearch** (nếu cấu hình) → **CORE** (khi có khóa). Chỉ nhận khi họ tác giả đầu khớp và năm lệch không quá 1.
@@ -479,7 +479,7 @@ Lưu ý: một số test đọc `.env` ở thư mục gốc, nên cấu hình lo
 ## 11. Giới hạn đã biết
 
 - Chỉ nhận **PDF và DOCX** (văn bản thuần thì dán vào form). Bài và nguồn chỉ hỗ trợ **tiếng Việt và tiếng Anh**.
-- **Phần mềm và bộ dữ liệu** (GitHub, UCI, Kaggle...) không có DOI nên thường bị báo "chưa tìm thấy" dù có thật; trang web có URL chỉ được kiểm tra URL và archive.org.
+- **Phần mềm và bộ dữ liệu** (GitHub, UCI, Kaggle...) không có DOI nên thường bị báo "chưa tìm thấy" dù có thật; tài liệu có URL chỉ được kiểm tra URL và archive.org.
 - Nhiều bài không có bản truy cập mở, nên nhiều nhận định ở trạng thái "chưa kiểm chứng được" cho tới khi người dùng tải PDF nguồn lên.
 - Kết quả phụ thuộc chất lượng LLM; mọi phán quyết nên được người đọc kiểm lại qua đoạn trích nguồn.
 - Chỉ mục tạp chí Việt Nam chỉ có khi đã chạy `harvest-oai`; dữ liệu VJOL lặp tên tác giả (không ảnh hưởng so khớp, vì chỉ so tác giả đầu).
