@@ -6,6 +6,7 @@ danh mục dùng chung với S1); module này xuất lại để các stage ch�
 
 import re
 import unicodedata
+from collections.abc import Sequence
 
 from citeproof.core.domain import ParsedReference, normalize_doi
 from citeproof.parsing.references import fold
@@ -18,6 +19,7 @@ __all__ = [
     "nfc",
     "nfc_reference",
     "normalize_doi",
+    "repair_vietnamese_authors",
     "title_norm",
 ]
 
@@ -75,6 +77,55 @@ def family_name(author: str) -> str:
         if not is_initial(token):
             return token.strip(",;")
     return tokens[-1].strip(",;")
+
+
+def _vietnamese_head(fragment: str) -> bool:
+    """Mảnh tên không dấu phẩy, 1-2 từ, bắt đầu bằng họ người Việt."""
+    tokens = fragment.split()
+    return (
+        "," not in fragment
+        and 1 <= len(tokens) <= 2
+        and fold(tokens[0].strip(",;.")) in VIETNAMESE_FAMILY_NAMES
+    )
+
+
+def _given_tail(fragment: str) -> bool:
+    """Mảnh tên không dấu phẩy, 1-2 từ, không bắt đầu bằng họ người Việt."""
+    tokens = fragment.split()
+    return (
+        "," not in fragment
+        and 1 <= len(tokens) <= 2
+        and fold(tokens[0].strip(",;.")) not in VIETNAMESE_FAMILY_NAMES
+    )
+
+
+_VIETNAMESE_MIDDLE = frozenset({"van", "thi"})
+
+
+def _vietnamese_full_name(name: str) -> bool:
+    """Tên đã ghép trông như tên Việt: có chữ riêng tiếng Việt hoặc tên đệm "Văn"/"Thị".
+
+    Chặn ghép nhầm tên Trung Quốc dạng "Tên Họ" ("Le Zhang", "Wei Chen").
+    """
+    middle = {fold(token.strip(",;.")) for token in name.split()[1:]}
+    return looks_vietnamese(name) or bool(middle & _VIETNAMESE_MIDDLE)
+
+
+def repair_vietnamese_authors(authors: Sequence[str]) -> list[str]:
+    """Ghép lại tên người Việt bị GROBID tách đôi ("Nguyễn Văn", "An" → "Nguyễn Văn An")."""
+    repaired: list[str] = []
+    i = 0
+    while i < len(authors):
+        current = authors[i]
+        if i + 1 < len(authors) and _vietnamese_head(current) and _given_tail(authors[i + 1]):
+            joined = f"{current.strip()} {authors[i + 1].strip()}"
+            if _vietnamese_full_name(joined):
+                repaired.append(joined)
+                i += 2
+                continue
+        repaired.append(current)
+        i += 1
+    return repaired
 
 
 def nfc_reference(ref: ParsedReference) -> ParsedReference:

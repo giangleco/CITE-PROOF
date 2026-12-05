@@ -488,6 +488,19 @@ def test_merge_fields_precedence_and_nfc() -> None:
     assert rule_only.authors == ["J Devlin"] and rule_only.year == 2019
 
 
+def test_merge_fields_repairs_grobid_vietnamese_authors() -> None:
+    # Chuỗi mà rule không tách được tác giả: dùng tác giả GROBID, ghép lại tên bị tách.
+    raw = "Nguyễn Văn An, Ứng dụng học máy, Luận văn thạc sĩ, Hà Nội, 2015."
+    grobid = ParsedReference(title="Ứng dụng học máy", authors=["Nguyễn Văn", "An"], year=2015)
+    rule = parse_reference_rules(raw)
+    assert rule.authors == []
+    parsed, _ = merge_fields(grobid, rule, label=None)
+    assert parsed.authors == ["Nguyễn Văn An"]
+    # Tác giả do rule tách được giữ nguyên, không đi qua bước ghép.
+    kept, _ = merge_fields(grobid, ParsedReference(authors=["Nguyễn Văn", "An"]), label=None)
+    assert kept.authors == ["Nguyễn Văn", "An"]
+
+
 @pytest.mark.db
 async def test_leading_label_stripped_before_grobid(
     session_factory: SessionFactory, clean_db: None, settings: Settings
