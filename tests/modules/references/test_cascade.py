@@ -496,3 +496,24 @@ async def test_domestic_namesake_thesis_not_accepted() -> None:
     assert vn.calls
     assert result.status is ReferenceStatus.UNSUPPORTED_TYPE
     assert result.record is None
+
+
+async def test_later_record_missing_mismatched_field_does_not_hide_mismatch() -> None:
+    # Crossref có năm khác bài; Semantic Scholar cùng tên bài nhưng không ghi năm: không có gì
+    # chứng minh năm trong bài đúng, nên vẫn báo lệch năm theo Crossref.
+    crossref = FakeConnector("crossref", search=[_he(year=2015)])
+    openalex = FakeConnector("openalex", search=[])
+    semantic = FakeConnector("semantic_scholar", search=[_he("semantic_scholar", year=None)])
+    gateway = _gateway(crossref=crossref, openalex=openalex, semantic_scholar=semantic)
+    result = await CascadeResolver(gateway).resolve(_entry(), None)
+    assert result.status is ReferenceStatus.METADATA_MISMATCH
+    assert result.record is not None and result.record.source == "crossref"
+    assert result.match is not None
+    assert [m.field for m in result.match.mismatches] == ["year"]
+
+
+async def test_first_record_missing_year_still_matches_without_fallback() -> None:
+    crossref = FakeConnector("crossref", search=[_he(year=None)])
+    result = await CascadeResolver(_gateway(crossref=crossref)).resolve(_entry(), None)
+    assert result.status is ReferenceStatus.MATCHED
+    assert result.record is not None and result.record.source == "crossref"
