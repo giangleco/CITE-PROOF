@@ -141,6 +141,16 @@ def test_looks_vietnamese_uses_vietnamese_only_letters(text: str, expected: bool
         # Tên Trung Quốc dạng "Tên Họ" bắt đầu bằng chữ trùng họ Việt
         (["Le Zhang", "Wei Chen"], ["Le Zhang", "Wei Chen"]),
         (["Ha Kim", "John Smith"], ["Ha Kim", "John Smith"]),
+        # Tên hai chữ có thật, tác giả sau có họ ngoài danh sách hoặc là tên phương Tây
+        (["Nguyễn Trãi", "Tô Hoài"], ["Nguyễn Trãi", "Tô Hoài"]),
+        (["Nguyễn Du", "Xuân Diệu"], ["Nguyễn Du", "Xuân Diệu"]),
+        (["Phạm Tuân", "John Smith"], ["Phạm Tuân", "John Smith"]),
+        (["Trần Hùng", "A Vaswani"], ["Trần Hùng", "A Vaswani"]),
+        # "Van" của tên Hà Lan không phải tên đệm "Văn"
+        (["Do", "Van Dijk"], ["Do", "Van Dijk"]),
+        (["Le", "Van Gool"], ["Le", "Van Gool"]),
+        # Tên hai chữ bị tách khỏi một tên gọi đơn vẫn được ghép
+        (["Trần Minh", "Đức"], ["Trần Minh Đức"]),
         (["Lê Minh"], ["Lê Minh"]),
         ([], []),
     ],
