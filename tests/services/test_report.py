@@ -448,3 +448,23 @@ async def test_unknown_or_alive_link_has_no_dead_link_todo(
         f"bản lưu: {SAMPLE_SNAPSHOT})"
     ) in unknown_md.splitlines()
     assert f"   - Liên kết: {SAMPLE_LINK} (còn truy cập được)" in alive_md.splitlines()
+
+
+@pytest.mark.db
+async def test_uncertain_mismatch_todo_advises_checking_not_editing(
+    session_factory: SessionFactory, clean_db: None, settings: Settings
+) -> None:
+    mismatch = ReferenceCheck.status == ReferenceStatus.METADATA_MISMATCH.value
+    async with session_factory() as s:
+        user, run_id = await _seeded(s, settings)
+        await s.execute(update(ReferenceCheck).where(mismatch).values(needs_user_review=False))
+        await s.commit()
+        sure = await report.get_overview(s, user=user, run_id=run_id)
+        await s.execute(update(ReferenceCheck).where(mismatch).values(needs_user_review=True))
+        await s.commit()
+        unsure = await report.get_overview(s, user=user, run_id=run_id)
+    [sure_todo] = [t for t in sure.todos if t.kind == "mismatch"]
+    [unsure_todo] = [t for t in unsure.todos if t.kind == "mismatch"]
+    assert sure_todo.title == "Sửa thông tin của tài liệu [2]"
+    assert unsure_todo.title == "Kiểm tra lại thông tin của tài liệu [2]"
+    assert unsure_todo.detail == sure_todo.detail

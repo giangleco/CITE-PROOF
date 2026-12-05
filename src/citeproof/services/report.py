@@ -168,6 +168,7 @@ async def get_overview(session: AsyncSession, *, user: User, run_id: UUID) -> Ov
                 ReferenceEntry.order_index,
                 ReferenceCheck.url_alive,
                 ReferenceCheck.archive_url,
+                ReferenceCheck.needs_user_review,
             )
             .join(ReferenceEntry, ReferenceEntry.id == ReferenceCheck.reference_entry_id)
             .where(ReferenceCheck.run_id == run_id)
@@ -188,18 +189,21 @@ async def get_overview(session: AsyncSession, *, user: User, run_id: UUID) -> Ov
                 href=f"{base}/claims?flag=1",
             )
         )
-    for status, raw, order_index, _, _ in ref_rows:
+    for status, raw, order_index, _, _, unsure in ref_rows:
         if status == ReferenceStatus.METADATA_MISMATCH.value:
             fields = "; ".join(_mismatch_text(m) for m in _mismatches(raw))
+            # Khớp chưa chắc (sát điểm, DOI trỏ tới bài khác tên): bản ghi có thể là bài khác,
+            # nên khuyên kiểm tra lại chứ không khuyên sửa theo bản ghi.
+            action = "Kiểm tra lại" if unsure else "Sửa"
             todos.append(
                 TodoItem(
                     kind="mismatch",
-                    title=f"Sửa thông tin của tài liệu [{order_index + 1}]",
+                    title=f"{action} thông tin của tài liệu [{order_index + 1}]",
                     detail=fields or "Một số trường lệch với bản ghi tìm thấy.",
                     href=f"{base}/references?status={status}",
                 )
             )
-    for _, _, order_index, url_alive, archive_url in ref_rows:
+    for _, _, order_index, url_alive, archive_url, _ in ref_rows:
         if url_alive is False:
             todos.append(
                 TodoItem(

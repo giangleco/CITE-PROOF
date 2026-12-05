@@ -379,7 +379,10 @@ async def seed_sample(
                 mismatches=ref.mismatches,
                 sources_searched=ref.searched,
                 sources_failed=ref.failed,
-                needs_user_review=ref.status != ReferenceStatus.MATCHED,
+                # Như S3 thật: lệch năm rõ ràng không bị gắn cờ (không sát điểm, DOI không
+                # mâu thuẫn tên bài), nên gợi ý là "Sửa thông tin".
+                needs_user_review=ref.status
+                not in (ReferenceStatus.MATCHED, ReferenceStatus.METADATA_MISMATCH),
             )
         )
         if ref.chunks and ref.work:
