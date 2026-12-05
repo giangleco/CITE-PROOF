@@ -470,3 +470,29 @@ async def test_vietnamese_reference_mismatch_abroad_still_tries_domestic() -> No
     assert result.status is ReferenceStatus.MATCHED
     assert result.record is not None and result.record.source == VN
     assert result.sources_searched == ("crossref", "openalex", "semantic_scholar", VN)
+
+
+async def test_domestic_namesake_thesis_not_accepted() -> None:
+    namesake = WorkRecord(
+        source=VN,
+        source_id="VNU_1/1",
+        title="Phân loại câu tiếng Việt và ứng dụng trong vấn đề hỏi đáp tự động",
+        authors=[WorkAuthor(family="Nguyễn", given="Thị Thưa")],
+        year=2015,
+    )
+    vn = FakeConnector(VN, search=[namesake])
+    parsed = ParsedReference(
+        title="Ứng dụng học máy trong phân loại văn bản tiếng Việt",
+        authors=["Nguyễn Văn A"],
+        year=2015,
+    )
+    entry = ReferenceEntryView(
+        id=uuid.uuid4(),
+        raw_text="Nguyễn Văn A, Ứng dụng học máy…, Luận văn thạc sĩ, ĐHQGHN, 2015.",
+        parsed=parsed,
+        ref_type=RefType.THESIS,
+    )
+    result = await CascadeResolver(_vn_gateway(vn)).resolve(entry, None)
+    assert vn.calls
+    assert result.status is ReferenceStatus.UNSUPPORTED_TYPE
+    assert result.record is None
