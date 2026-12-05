@@ -43,6 +43,10 @@
             <p>Không kết nối được tới nguồn tra cứu nào trong lần này. Đây là lỗi kết nối, không phải kết quả “chưa tìm thấy”.</p>
           {% endif %}
           {% if ref.doi %}<p>DOI <a class="doi" href="{{ ref.url }}" rel="noopener noreferrer" target="_blank">{{ ref.doi }}</a></p>{% endif %}
+          {% if ref.cited_url and (ref.url_alive is not none or ref.archive_url) %}
+          <p>{% if ref.url_alive is true %}{{ labels.LINK_ALIVE }}{% elif ref.url_alive is false %}{{ labels.LINK_DEAD }}{% else %}{{ labels.LINK_UNKNOWN }}{% endif %}
+            <span class="muted">{{ ref.cited_url }}</span>{% if ref.archive_url %}. <a href="{{ ref.archive_url }}" rel="noopener noreferrer" target="_blank">{{ labels.LINK_ARCHIVE }}</a>{% endif %}</p>
+          {% endif %}
           {% if ref.cited_count == 0 %}<p class="muted">{{ labels.UNCITED_REFERENCE }}</p>{% endif %}
           {% if ref.needs_user_review and ref.status not in ('MATCHED',) %}<p>{{ flag() }}</p>{% endif %}
         </div>

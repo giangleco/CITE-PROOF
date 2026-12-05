@@ -49,7 +49,7 @@ class Tally(_View):
     count: int
 
 
-TodoKind = Literal["flagged", "mismatch", "missing", "not_found", "lookup_failed"]
+TodoKind = Literal["flagged", "mismatch", "dead_link", "missing", "not_found", "lookup_failed"]
 
 
 class TodoItem(_View):
@@ -89,6 +89,11 @@ class ReferenceView(_View):
     needs_user_review: bool
     # Số trích dẫn trong bài trỏ tới tài liệu này; 0 → "không được trích lần nào" (FR-21).
     cited_count: int
+    # Liên kết ghi trong bài và kết quả kiểm tra (S3, chỉ tài liệu không có DOI); `url_alive`
+    # None khi chưa kiểm tra hoặc không xác định được.
+    cited_url: str | None = None
+    url_alive: bool | None = None
+    archive_url: str | None = None
 
 
 class ClaimRow(_View):

@@ -23,6 +23,8 @@ from citeproof.db.models import (
     Claim,
     ClaimVerification,
     Job,
+    ReferenceCheck,
+    ReferenceEntry,
     User,
     VerificationRun,
 )
@@ -148,3 +150,32 @@ async def add_claim_verification(
     s.add(cv)
     await s.flush()
     return cv.id
+
+
+SAMPLE_LINK = "https://example.org/slp3"
+SAMPLE_SNAPSHOT = "http://web.archive.org/web/20240101000000/https://example.org/slp3"
+
+
+async def set_link_check(
+    s: AsyncSession,
+    run_id: UUID,
+    *,
+    index: int = 5,
+    alive: bool | None = False,
+    archive_url: str | None = SAMPLE_SNAPSHOT,
+) -> None:
+    """Gắn liên kết trong bài và kết quả kiểm tra liên kết cho tài liệu [index] của bài mẫu."""
+    document_id = await run_document_id(s, run_id)
+    entry = await s.scalar(
+        select(ReferenceEntry).where(
+            ReferenceEntry.document_id == document_id, ReferenceEntry.order_index == index - 1
+        )
+    )
+    assert entry is not None
+    entry.parsed = {**entry.parsed, "url": SAMPLE_LINK}
+    await s.execute(
+        update(ReferenceCheck)
+        .where(ReferenceCheck.run_id == run_id, ReferenceCheck.reference_entry_id == entry.id)
+        .values(url_alive=alive, archive_url=archive_url)
+    )
+    await s.commit()

@@ -162,7 +162,13 @@ async def get_overview(session: AsyncSession, *, user: User, run_id: UUID) -> Ov
     ).all()
     ref_rows = (
         await session.execute(
-            select(ReferenceCheck.status, ReferenceCheck.mismatches, ReferenceEntry.order_index)
+            select(
+                ReferenceCheck.status,
+                ReferenceCheck.mismatches,
+                ReferenceEntry.order_index,
+                ReferenceCheck.url_alive,
+                ReferenceCheck.archive_url,
+            )
             .join(ReferenceEntry, ReferenceEntry.id == ReferenceCheck.reference_entry_id)
             .where(ReferenceCheck.run_id == run_id)
             .order_by(ReferenceEntry.order_index)
@@ -182,7 +188,7 @@ async def get_overview(session: AsyncSession, *, user: User, run_id: UUID) -> Ov
                 href=f"{base}/claims?flag=1",
             )
         )
-    for status, raw, order_index in ref_rows:
+    for status, raw, order_index, _, _ in ref_rows:
         if status == ReferenceStatus.METADATA_MISMATCH.value:
             fields = "; ".join(_mismatch_text(m) for m in _mismatches(raw))
             todos.append(
@@ -191,6 +197,20 @@ async def get_overview(session: AsyncSession, *, user: User, run_id: UUID) -> Ov
                     title=f"Sửa thông tin của tài liệu [{order_index + 1}]",
                     detail=fields or "Một số trường lệch với bản ghi tìm thấy.",
                     href=f"{base}/references?status={status}",
+                )
+            )
+    for _, _, order_index, url_alive, archive_url in ref_rows:
+        if url_alive is False:
+            todos.append(
+                TodoItem(
+                    kind="dead_link",
+                    title=f"Kiểm tra liên kết của tài liệu [{order_index + 1}]",
+                    detail=(
+                        f"{labels.LINK_DEAD} Có thể dẫn bản lưu: {archive_url}"
+                        if archive_url
+                        else f"{labels.LINK_DEAD} Hãy thay bằng liên kết còn hoạt động."
+                    ),
+                    href=f"{base}/references",
                 )
             )
     missing = len(
@@ -240,6 +260,31 @@ async def get_overview(session: AsyncSession, *, user: User, run_id: UUID) -> Ov
     )
 
 
+def _cited_url(parsed: object) -> str | None:
+    url = parsed.get("url") if isinstance(parsed, dict) else None
+    return url if isinstance(url, str) and url else None
+
+
+def _http_url(url: str | None) -> str | None:
+    """Chỉ giữ URL http(s) để dựng thẻ liên kết (bản lưu archive.org)."""
+    return url if url and url.lower().startswith(("http://", "https://")) else None
+
+
+def _show_link_check(ref: ReferenceView) -> bool:
+    """Có gì để nói về liên kết trong bài: đã kiểm tra (còn/hỏng) hoặc có bản lưu."""
+    return bool(ref.cited_url) and (ref.url_alive is not None or bool(ref.archive_url))
+
+
+def _link_markdown(ref: ReferenceView) -> str:
+    state = {
+        True: "còn truy cập được",
+        False: "không truy cập được",
+        None: "chưa xác định được còn truy cập hay không",
+    }[ref.url_alive]
+    archive = f"; bản lưu: {ref.archive_url}" if ref.archive_url else ""
+    return f"   - Liên kết: {ref.cited_url} ({state}{archive})"
+
+
 async def list_references(
     session: AsyncSession,
     *,
@@ -287,6 +332,9 @@ async def list_references(
                 url=f"https://doi.org/{doi}" if doi else None,
                 needs_user_review=check.needs_user_review,
                 cited_count=cited.get(entry.id, 0),
+                cited_url=_cited_url(entry.parsed),
+                url_alive=check.url_alive,
+                archive_url=_http_url(check.archive_url),
             )
         )
     return header, items
@@ -571,6 +619,8 @@ async def render_markdown(session: AsyncSession, *, user: User, run_id: UUID) ->
             out.append(f"   - Đã tra: {names}")
         if ref.doi:
             out.append(f"   - DOI: {ref.doi}")
+        if _show_link_check(ref):
+            out.append(_link_markdown(ref))
         if ref.cited_count == 0:
             out.append(f"   - {labels.UNCITED_REFERENCE}")
     out.append("")
