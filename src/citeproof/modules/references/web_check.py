@@ -20,11 +20,17 @@ _ARCHIVE_HOST = "web.archive.org"
 _FETCH_ERRORS = (UnsafeUrlError, FetchError, FetchFailedError)
 
 
-async def check_url(safe_http: SafeHttpClient, url: str) -> bool | None:
-    """2xx/3xx → True; 403 và 429 → None; 4xx/5xx khác → False.
+# Chỉ các mã này chứng minh trang không còn ở địa chỉ đó.
+_DEAD_STATUSES = frozenset({404, 410})
 
-    403 (chặn bot) và 429 (giới hạn tốc độ) không chứng minh URL hỏng nên là "chưa rõ" (None),
-    như URL không an toàn hoặc lỗi mạng.
+
+async def check_url(safe_http: SafeHttpClient, url: str) -> bool | None:
+    """2xx/3xx → True; 404 và 410 → False; mã khác → None.
+
+    Báo cáo gợi ý người dùng sửa liên kết khi False, nên chỉ trả False khi trang chắc chắn không
+    còn. 403 (chặn bot), 429 (giới hạn tốc độ), 401/406 (máy chủ từ chối client không có
+    User-Agent) và 5xx (lỗi máy chủ tạm thời) là "chưa rõ" (None), như URL không an toàn hoặc
+    lỗi mạng.
     """
     alive, _ = await _check(safe_http, url)
     return alive
@@ -39,9 +45,9 @@ async def _check(safe_http: SafeHttpClient, url: str) -> tuple[bool | None, bool
     except (FetchError, FetchFailedError):
         return None, True
     status = response.status_code
-    if status in (403, 429):
-        return None, True
-    return 200 <= status < 400, True
+    if 200 <= status < 400:
+        return True, True
+    return (False if status in _DEAD_STATUSES else None), True
 
 
 async def check_web_reference(
