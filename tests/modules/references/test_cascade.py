@@ -421,3 +421,52 @@ async def test_thesis_marked_luan_van_in_raw_text_uses_domestic_sources() -> Non
     )
     await CascadeResolver(_vn_gateway(vn)).resolve(entry, None)
     assert vn.calls
+
+
+# --- Ứng viên lệch trường không chặn các nguồn sau --------------------------------------------
+
+
+async def test_mismatched_hit_does_not_stop_cascade_when_later_source_matches_cleanly() -> None:
+    # Crossref chỉ có bản sao đăng lại năm khác (ca "Attention is all you need" 2017/2025).
+    crossref = FakeConnector("crossref", search=[_he(year=2025)])
+    openalex = FakeConnector("openalex", search=[_he("openalex")])
+    semantic = FakeConnector("semantic_scholar", search=[_he("semantic_scholar")])
+    gateway = _gateway(crossref=crossref, openalex=openalex, semantic_scholar=semantic)
+    result = await CascadeResolver(gateway).resolve(_entry(), None)
+    assert result.status is ReferenceStatus.MATCHED
+    assert result.record is not None and result.record.source == "openalex"
+    assert result.sources_searched == ("crossref", "openalex")
+    assert semantic.calls == []
+
+
+async def test_all_sources_mismatched_keeps_earliest_best() -> None:
+    connectors = {name: FakeConnector(name, search=[_he(name, year=2015)]) for name in SOURCES}
+    result = await CascadeResolver(_gateway(**connectors)).resolve(_entry(), None)
+    assert result.status is ReferenceStatus.METADATA_MISMATCH
+    assert result.record is not None and result.record.source == "crossref"
+    assert result.match is not None
+    assert [m.field for m in result.match.mismatches] == ["year"]
+    assert result.sources_searched == ("crossref", "openalex", "semantic_scholar")
+
+
+async def test_fewer_mismatches_in_later_source_wins() -> None:
+    other_author = [WorkAuthor(family="Zhang", given="Xiangyu")]
+    crossref = FakeConnector("crossref", search=[_he(authors=other_author, year=2015)])
+    openalex = FakeConnector("openalex", search=[_he("openalex", year=2015)])
+    result = await CascadeResolver(_gateway(crossref=crossref, openalex=openalex)).resolve(
+        _entry(), None
+    )
+    assert result.status is ReferenceStatus.METADATA_MISMATCH
+    assert result.record is not None and result.record.source == "openalex"
+    assert result.match is not None
+    assert [m.field for m in result.match.mismatches] == ["year"]
+
+
+async def test_vietnamese_reference_mismatch_abroad_still_tries_domestic() -> None:
+    abroad = _vn_record().model_copy(update={"source": "crossref", "year": 2023})
+    crossref = FakeConnector("crossref", search=[abroad])
+    vn = FakeConnector(VN, search=[_vn_record()])
+    result = await CascadeResolver(_vn_gateway(vn, crossref=crossref)).resolve(_vn_entry(), None)
+    assert result.status is ReferenceStatus.MATCHED
+    assert result.record is not None and result.record.source == VN
+    assert result.sources_searched == ("crossref", "openalex", "semantic_scholar", VN)

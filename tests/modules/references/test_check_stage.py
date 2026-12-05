@@ -341,7 +341,8 @@ async def test_mismatch_shape_rendered_by_report(
     [item] = items
     assert item.status is ReferenceStatus.METADATA_MISMATCH
     assert item.mismatches == [MismatchView(field="year", in_document="2017", found="2016")]
-    assert item.sources_searched == ["crossref"]
+    # Ứng viên lệch không dừng chuỗi tra: các nguồn sau cũng được tra (và không khớp hẳn).
+    assert item.sources_searched == ["crossref", "openalex", "semantic_scholar"]
     assert item.doi == HE_DOI
 
 
