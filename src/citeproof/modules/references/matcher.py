@@ -18,9 +18,10 @@ có từ hai từ trở lên — họ đoán lại từ tên đầy đủ "given
 đoán họ là từ cuối của tên hiển thị, nên "Nguyễn Văn An" có `family = "An"`, đoán lại cho
 "Nguyễn"; "Le Song" (`given = "Le"`) không đoán lại, nên "Le, Q." vẫn là tác giả khác.
 
-Họ trùng chưa đủ với tên có họ Việt: nhiều người cùng họ Nguyễn, nên tên gọi (từ cuối của tên
-trong bài; từ đầu hoặc từ cuối của `given` trong bản ghi) mâu thuẫn rõ ràng thì là tác giả khác
-("Nguyễn Văn A" khác "Nguyễn Thị Thưa"). Chữ viết tắt chỉ so chữ đầu; "Văn"/"Thị" và tên viết
+Họ trùng chưa đủ với tên có họ Việt: nhiều người cùng họ Nguyễn, nên khi phần tên gọi của hai
+phía không có cặp nào tương thích thì là tác giả khác ("Nguyễn Văn A" khác "Nguyễn Thị Thưa").
+Hai phía so đối xứng: mọi từ của phần tên (sau dấu phẩy hoặc sau họ), cụm viết tắt tách thành
+chữ cái ("T.B.", "VA") so theo chữ đầu, tên gạch nối tách đôi; "Văn"/"Thị" viết đủ và tên viết
 theo thứ tự phương Tây trong bài ("W. Lam") không được dùng để so.
 
 Hai quy tắc thêm (quyết định của controller sau Task 9):
@@ -137,45 +138,62 @@ def _vietnamese_surname(token: str) -> bool:
     return fold(token.strip(",;.")) in VIETNAMESE_FAMILY_NAMES
 
 
-def _given_key(token: str) -> str | None:
-    """Khóa so tên gọi; chữ viết tắt ("A.", "M.-W.", "Th.") chỉ còn chữ đầu."""
-    key = _name_key(token)
-    if not key or key in _MIDDLE_NAMES:
-        return None
-    return key[0] if is_initial(token) else key
+def _initial_letters(part: str) -> list[str]:
+    """Chữ cái của một cụm viết tắt: "T.B." → t, b; "VA" → v, a; "Th." → t."""
+    text = part.strip(",;")
+    groups = [g for g in text.split(".") if g] if "." in text else list(text)
+    return [key[0] for key in map(_name_key, groups) if key]
 
 
-def _ref_given_key(ref_author: str) -> str | None:
-    """Tên gọi của tác giả trong bài: từ cuối sau dấu phẩy, hoặc từ cuối của tên Việt viết xuôi."""
+def _given_keys(tokens: Sequence[str]) -> tuple[set[str], set[str]]:
+    """(khóa tên gọi, chữ đầu của tên đệm "Văn"/"Thị") từ phần tên không phải họ.
+
+    Tên gạch nối tách đôi ("Duc-Trong", "M.-W."); cụm viết tắt thành từng chữ cái (khóa một ký
+    tự); "Văn"/"Thị" viết đủ không phân biệt được người nên chỉ giữ chữ đầu, riêng ra.
+    """
+    keys: set[str] = set()
+    middles: set[str] = set()
+    for token in tokens:
+        for part in token.split("-"):
+            word = _name_key(part)
+            if not word:
+                continue
+            if word in _MIDDLE_NAMES:
+                middles.add(word[0])
+            elif is_initial(part):
+                keys.update(_initial_letters(part))
+            else:
+                keys.add(word)
+    return keys, middles
+
+
+def _ref_given_tokens(ref_author: str) -> list[str]:
+    """Phần tên gọi của tác giả trong bài: sau dấu phẩy, hoặc sau họ Việt khi tên viết xuôi.
+
+    Tên viết theo thứ tự phương Tây không dấu phẩy ("W. Lam") không dùng để so.
+    """
     text = ref_author.strip()
     if "," in text:
-        tokens = text.split(",", 1)[1].split()
-        return _given_key(tokens[-1]) if tokens else None
+        return text.split(",", 1)[1].split()
     tokens = text.split()
     if len(tokens) >= 2 and _vietnamese_surname(tokens[0]):
-        return _given_key(tokens[-1])
-    return None
+        return tokens[1:]
+    return []
 
 
-def _record_given_keys(author: WorkAuthor) -> set[str]:
-    """Các dạng tên gọi chấp nhận cho tác giả bản ghi; rỗng khi không suy được (tên phương Tây).
+def _record_given_tokens(author: WorkAuthor) -> list[str]:
+    """Phần tên gọi của tác giả bản ghi; rỗng khi không suy được (tên phương Tây).
 
-    Họ Việt trong `family`: từ đầu và từ cuối của `given` (nguồn ghi "Văn An" hay "Dat Quoc").
+    Họ Việt trong `family`: cả `given` ("Văn An", hay "Dat Quoc" theo thứ tự phương Tây).
     OpenAlex đoán họ là từ cuối ("Nguyễn Văn" + "An"; như `record_family_keys`, chỉ khi `given`
-    có từ hai từ): tên gọi là `family`.
+    có từ hai từ): phần sau họ của `given` cùng `family`.
     """
     given = (author.given or "").split()
     if given and _vietnamese_surname(author.family):
-        candidates = {given[0], given[-1]}
-    elif (
-        len(given) >= REGUESS_MIN_GIVEN_TOKENS
-        and _vietnamese_surname(given[0])
-        and author.family.split()
-    ):
-        candidates = {author.family.split()[-1]}
-    else:
-        return set()
-    return {key for key in map(_given_key, candidates) if key}
+        return given
+    if len(given) >= REGUESS_MIN_GIVEN_TOKENS and _vietnamese_surname(given[0]):
+        return [*given[1:], *author.family.split()]
+    return []
 
 
 def _compatible(left: str, right: str) -> bool:
@@ -185,12 +203,19 @@ def _compatible(left: str, right: str) -> bool:
 
 
 def _given_conflict(ref_author: str, author: WorkAuthor) -> bool:
-    """Tên gọi người Việt mâu thuẫn rõ ràng (cả hai phía đều có và không cái nào khớp)."""
-    ref_key = _ref_given_key(ref_author)
-    record_keys = _record_given_keys(author)
-    if ref_key is None or not record_keys:
+    """Tên gọi mâu thuẫn rõ ràng: hai phía đều có, và không cặp khóa nào tương thích.
+
+    Bài chỉ ghi một chữ viết tắt ("Nguyen, V.") có thể là chữ đầu của tên đệm, nên khi đó chữ
+    đầu "Văn"/"Thị" của bản ghi cũng được so.
+    """
+    ref_keys, _ = _given_keys(_ref_given_tokens(ref_author))
+    record_keys, record_middles = _given_keys(_record_given_tokens(author))
+    candidates = set(record_keys)
+    if len(ref_keys) == 1 and all(len(key) == 1 for key in ref_keys):
+        candidates |= record_middles
+    if not ref_keys or not candidates:
         return False
-    return not any(_compatible(ref_key, key) for key in record_keys)
+    return not any(_compatible(r, c) for r in ref_keys for c in candidates)
 
 
 def first_author_matches(ref_author: str, author: WorkAuthor) -> bool:

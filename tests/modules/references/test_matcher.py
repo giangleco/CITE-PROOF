@@ -428,3 +428,47 @@ def test_weak_title_vietnamese_namesake_not_accepted() -> None:
         year=2015,
     )
     assert not match_candidate(ref, record).accepted
+
+
+@pytest.mark.parametrize(
+    ("ref_author", "family", "given"),
+    [
+        # Viết tắt liền, tên đệm viết tắt, tên gạch nối, thiếu tên đệm (review cuối nhánh)
+        ("Tran, T.B.", "Tran", "Thi Binh"),
+        ("Nguyen, V.A.", "Nguyen", "Van An"),
+        ("Nguyen, T.T.H.", "Nguyen", "Thi Thu Ha"),
+        ("Nguyen VA", "Nguyen", "Van An"),
+        ("Nguyen, A. V.", "Nguyen", "An Van"),
+        ("Nguyen, H. T.", "Nguyen", "Hoa Thi"),
+        ("Nguyễn Văn An", "Nguyen", "V.A."),
+        ("Nguyễn Văn An", "Nguyen", "Van-An"),
+        ("Lê Đức Trọng", "Le", "Duc-Trong"),
+        ("Nguyen, V.", "Nguyen", "Van Binh"),
+        # Tên phương Tây/Trung Quốc có họ trùng họ Việt và có tên đệm viết tắt
+        ("Lam, M. S.", "Lam", "Monica"),
+        ("Le, Q. V.", "Le", "Quoc"),
+        ("Do, C. B.", "Do", "Chuong"),
+        ("Ha, D. R.", "Ha", "David"),
+        ("Lam, W. K.", "Lam", "Wai-Kin"),
+    ],
+)
+def test_given_name_rule_accepts_common_initial_forms(
+    ref_author: str, family: str, given: str
+) -> None:
+    assert first_author_matches(ref_author, WorkAuthor(family=family, given=given))
+
+
+@pytest.mark.parametrize(
+    ("ref_author", "family", "given"),
+    [
+        ("Nguyễn Văn A", "Nguyễn", "Thị Thưa"),
+        ("Nguyễn Văn A", "Nguyễn", "Văn Thưa"),
+        ("Nguyen, V. A.", "Nguyen", "Van Binh"),
+        ("Tran, T.B.", "Tran", "Thi Hoa"),
+        ("Lam, J.", "Lam", "Wai"),
+    ],
+)
+def test_given_name_rule_still_rejects_other_people(
+    ref_author: str, family: str, given: str
+) -> None:
+    assert not first_author_matches(ref_author, WorkAuthor(family=family, given=given))
