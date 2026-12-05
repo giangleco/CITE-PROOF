@@ -180,6 +180,12 @@ GENERIC_WARNING = "Có cảnh báo khi xử lý."
 # tài liệu nào; tài liệu tham khảo không có trích dẫn nào trong bài (FR-21).
 UNRESOLVED_REF = "[chưa xác định]"
 UNCITED_REFERENCE = "Không được trích lần nào trong bài."
+# Kiểm tra liên kết ghi trong bài (tài liệu không có DOI): `url_alive` None là chưa kiểm tra được
+# (bị chặn, lỗi mạng), không phải liên kết hỏng.
+LINK_ALIVE = "Liên kết trong bài còn truy cập được."
+LINK_DEAD = "Liên kết trong bài không truy cập được."
+LINK_UNKNOWN = "Chưa xác định được liên kết trong bài còn truy cập hay không."
+LINK_ARCHIVE = "Bản lưu trên archive.org"
 TITLE_MATCH: Mapping[TitleMatch, str] = {
     TitleMatch.MATCH: "Tên bài trong tệp khớp với tài liệu tham khảo.",
     TitleMatch.MISMATCH: (

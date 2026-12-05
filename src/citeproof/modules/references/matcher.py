@@ -18,6 +18,12 @@ có từ hai từ trở lên — họ đoán lại từ tên đầy đủ "given
 đoán họ là từ cuối của tên hiển thị, nên "Nguyễn Văn An" có `family = "An"`, đoán lại cho
 "Nguyễn"; "Le Song" (`given = "Le"`) không đoán lại, nên "Le, Q." vẫn là tác giả khác.
 
+Họ trùng chưa đủ với tên có họ Việt: nhiều người cùng họ Nguyễn, nên khi phần tên gọi của hai
+phía không có cặp nào tương thích thì là tác giả khác ("Nguyễn Văn A" khác "Nguyễn Thị Thưa").
+Hai phía so đối xứng: mọi từ của phần tên (sau dấu phẩy hoặc sau họ), cụm viết tắt tách thành
+chữ cái ("T.B.", "VA") so theo chữ đầu, tên gạch nối tách đôi; "Văn"/"Thị" viết đủ và tên viết
+theo thứ tự phương Tây trong bài ("W. Lam") không được dùng để so.
+
 Hai quy tắc thêm (quyết định của controller sau Task 9):
 - DOI trùng nhưng bài có tiêu đề và điểm tiêu đề < `DOI_TITLE_CONFLICT`: vẫn chấp nhận (DOI trỏ
   tới bản ghi này, giữ liên kết work) nhưng `needs_review`; trường lệch `title` làm trạng thái
@@ -44,7 +50,14 @@ from rapidfuzz import fuzz
 
 from citeproof.core.domain import ParsedReference
 from citeproof.integrations.metadata import WorkAuthor, WorkRecord
-from citeproof.modules.references.normalize import family_name, fold, normalize_doi, title_norm
+from citeproof.modules.references.normalize import (
+    VIETNAMESE_FAMILY_NAMES,
+    family_name,
+    fold,
+    is_initial,
+    normalize_doi,
+    title_norm,
+)
 
 TITLE_ACCEPT = 90
 TITLE_WEAK = 75
@@ -117,10 +130,103 @@ def record_family_keys(author: WorkAuthor) -> set[str]:
     return keys
 
 
+# Tên đệm phổ biến: không phân biệt được người ("Nguyễn Văn" không cho biết tên gọi).
+_MIDDLE_NAMES = frozenset({"van", "thi"})
+
+
+def _vietnamese_surname(token: str) -> bool:
+    return fold(token.strip(",;.")) in VIETNAMESE_FAMILY_NAMES
+
+
+def _initial_letters(part: str) -> list[str]:
+    """Chữ cái của một cụm viết tắt: "T.B." → t, b; "VA" → v, a; "Th." → t."""
+    text = part.strip(",;")
+    groups = [g for g in text.split(".") if g] if "." in text else list(text)
+    return [key[0] for key in map(_name_key, groups) if key]
+
+
+def _given_keys(tokens: Sequence[str]) -> tuple[set[str], set[str]]:
+    """(khóa tên gọi, chữ đầu của tên đệm "Văn"/"Thị") từ phần tên không phải họ.
+
+    Tên gạch nối tách đôi ("Duc-Trong", "M.-W."); cụm viết tắt thành từng chữ cái (khóa một ký
+    tự); "Văn"/"Thị" viết đủ không phân biệt được người nên chỉ giữ chữ đầu, riêng ra.
+    """
+    keys: set[str] = set()
+    middles: set[str] = set()
+    for token in tokens:
+        for part in token.split("-"):
+            word = _name_key(part)
+            if not word:
+                continue
+            if word in _MIDDLE_NAMES:
+                middles.add(word[0])
+            elif is_initial(part):
+                keys.update(_initial_letters(part))
+            else:
+                keys.add(word)
+    return keys, middles
+
+
+def _ref_given_tokens(ref_author: str) -> list[str]:
+    """Phần tên gọi của tác giả trong bài: sau dấu phẩy, hoặc sau họ Việt khi tên viết xuôi.
+
+    Tên viết theo thứ tự phương Tây không dấu phẩy ("W. Lam") không dùng để so.
+    """
+    text = ref_author.strip()
+    if "," in text:
+        return text.split(",", 1)[1].split()
+    tokens = text.split()
+    if len(tokens) >= 2 and _vietnamese_surname(tokens[0]):
+        return tokens[1:]
+    return []
+
+
+def _record_given_tokens(author: WorkAuthor) -> list[str]:
+    """Phần tên gọi của tác giả bản ghi; rỗng khi không suy được (tên phương Tây).
+
+    Họ Việt trong `family`: cả `given` ("Văn An", hay "Dat Quoc" theo thứ tự phương Tây).
+    OpenAlex đoán họ là từ cuối ("Nguyễn Văn" + "An"; như `record_family_keys`, chỉ khi `given`
+    có từ hai từ): phần sau họ của `given` cùng `family`.
+    """
+    given = (author.given or "").split()
+    if given and _vietnamese_surname(author.family):
+        return given
+    if len(given) >= REGUESS_MIN_GIVEN_TOKENS and _vietnamese_surname(given[0]):
+        return [*given[1:], *author.family.split()]
+    return []
+
+
+def _compatible(left: str, right: str) -> bool:
+    if len(left) == 1 or len(right) == 1:
+        return left[0] == right[0]
+    return left == right
+
+
+def _given_conflict(ref_author: str, author: WorkAuthor) -> bool:
+    """Tên gọi mâu thuẫn rõ ràng: hai phía đều có, và không cặp khóa nào tương thích.
+
+    Bài chỉ ghi một chữ viết tắt ("Nguyen, V.") có thể là chữ đầu của tên đệm, nên khi đó chữ
+    đầu "Văn"/"Thị" của bản ghi cũng được so.
+    """
+    ref_keys, _ = _given_keys(_ref_given_tokens(ref_author))
+    record_keys, record_middles = _given_keys(_record_given_tokens(author))
+    candidates = set(record_keys)
+    if len(ref_keys) == 1 and all(len(key) == 1 for key in ref_keys):
+        candidates |= record_middles
+    if not ref_keys or not candidates:
+        return False
+    return not any(_compatible(r, c) for r in ref_keys for c in candidates)
+
+
 def first_author_matches(ref_author: str, author: WorkAuthor) -> bool:
-    """Họ tác giả viết trong bài có khớp tác giả của bản ghi không (bỏ dấu, chữ thường)."""
+    """Tác giả trong bài có khớp tác giả của bản ghi không (bỏ dấu, chữ thường).
+
+    Cần họ trùng; với tên có họ Việt, tên gọi (hoặc chữ đầu của nó) cũng không được khác.
+    """
     key = _name_key(family_name(ref_author))
-    return bool(key) and key in record_family_keys(author)
+    if not key or key not in record_family_keys(author):
+        return False
+    return not _given_conflict(ref_author, author)
 
 
 def author_display(author: WorkAuthor) -> str:

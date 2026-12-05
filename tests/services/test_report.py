@@ -26,10 +26,13 @@ from citeproof.services import report
 from citeproof.services.sample import seed_sample
 from citeproof.web.labels import FORBIDDEN_WORDS, UNCITED_REFERENCE, UNRESOLVED_REF
 from tests.services.helpers import (
+    SAMPLE_LINK,
+    SAMPLE_SNAPSHOT,
     UNRESOLVED_SENTENCE,
     add_claim_verification,
     new_user,
     run_document_id,
+    set_link_check,
 )
 
 SessionFactory = async_sessionmaker[AsyncSession]
@@ -401,3 +404,67 @@ async def test_foreign_user_gets_not_found_everywhere(
         for call in (report.list_references, report.list_missing, report.render_markdown):
             with pytest.raises(NotFoundError):
                 await call(s, user=other, run_id=run_id)
+
+
+@pytest.mark.db
+async def test_dead_cited_link_shown_with_archive_copy(
+    session_factory: SessionFactory, clean_db: None, settings: Settings
+) -> None:
+    async with session_factory() as s:
+        user, run_id = await _seeded(s, settings)
+        await set_link_check(s, run_id)
+        _, refs = await report.list_references(s, user=user, run_id=run_id)
+        overview = await report.get_overview(s, user=user, run_id=run_id)
+        markdown = await report.render_markdown(s, user=user, run_id=run_id)
+    book = refs[4]
+    assert (book.cited_url, book.url_alive, book.archive_url) == (
+        SAMPLE_LINK,
+        False,
+        SAMPLE_SNAPSHOT,
+    )
+    assert all(r.cited_url is None and r.url_alive is None for r in refs if r.index != 5)
+    [todo] = [t for t in overview.todos if t.kind == "dead_link"]
+    assert todo.title == "Kiểm tra liên kết của tài liệu [5]"
+    assert SAMPLE_SNAPSHOT in todo.detail
+    line = f"   - Liên kết: {SAMPLE_LINK} (không truy cập được; bản lưu: {SAMPLE_SNAPSHOT})"
+    assert line in markdown.splitlines()
+
+
+@pytest.mark.db
+async def test_unknown_or_alive_link_has_no_dead_link_todo(
+    session_factory: SessionFactory, clean_db: None, settings: Settings
+) -> None:
+    async with session_factory() as s:
+        user, run_id = await _seeded(s, settings)
+        await set_link_check(s, run_id, alive=None)
+        unknown = await report.get_overview(s, user=user, run_id=run_id)
+        unknown_md = await report.render_markdown(s, user=user, run_id=run_id)
+        await set_link_check(s, run_id, alive=True, archive_url=None)
+        alive = await report.get_overview(s, user=user, run_id=run_id)
+        alive_md = await report.render_markdown(s, user=user, run_id=run_id)
+    assert all(t.kind != "dead_link" for t in unknown.todos + alive.todos)
+    assert (
+        f"   - Liên kết: {SAMPLE_LINK} (chưa xác định được còn truy cập hay không; "
+        f"bản lưu: {SAMPLE_SNAPSHOT})"
+    ) in unknown_md.splitlines()
+    assert f"   - Liên kết: {SAMPLE_LINK} (còn truy cập được)" in alive_md.splitlines()
+
+
+@pytest.mark.db
+async def test_uncertain_mismatch_todo_advises_checking_not_editing(
+    session_factory: SessionFactory, clean_db: None, settings: Settings
+) -> None:
+    mismatch = ReferenceCheck.status == ReferenceStatus.METADATA_MISMATCH.value
+    async with session_factory() as s:
+        user, run_id = await _seeded(s, settings)
+        await s.execute(update(ReferenceCheck).where(mismatch).values(needs_user_review=False))
+        await s.commit()
+        sure = await report.get_overview(s, user=user, run_id=run_id)
+        await s.execute(update(ReferenceCheck).where(mismatch).values(needs_user_review=True))
+        await s.commit()
+        unsure = await report.get_overview(s, user=user, run_id=run_id)
+    [sure_todo] = [t for t in sure.todos if t.kind == "mismatch"]
+    [unsure_todo] = [t for t in unsure.todos if t.kind == "mismatch"]
+    assert sure_todo.title == "Sửa thông tin của tài liệu [2]"
+    assert unsure_todo.title == "Kiểm tra lại thông tin của tài liệu [2]"
+    assert unsure_todo.detail == sure_todo.detail

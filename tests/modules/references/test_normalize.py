@@ -11,6 +11,7 @@ from citeproof.modules.references.normalize import (
     fold,
     nfc_reference,
     normalize_doi,
+    repair_vietnamese_authors,
     title_norm,
 )
 
@@ -117,3 +118,42 @@ def test_looks_vietnamese_uses_vietnamese_only_letters(text: str, expected: bool
     from citeproof.modules.references.normalize import looks_vietnamese
 
     assert looks_vietnamese(text) is expected
+
+
+@pytest.mark.parametrize(
+    ("authors", "expected"),
+    [
+        # Cách GROBID tách tên người Việt (quan sát thật, 06/12/2026)
+        (["Nguyễn Văn", "An"], ["Nguyễn Văn An"]),
+        (["Nguyễn Thị", "Minh Anh"], ["Nguyễn Thị Minh Anh"]),
+        (
+            ["Nguyễn Văn", "An", "Trần Thị Bình", "Lê Văn", "Cường"],
+            ["Nguyễn Văn An", "Trần Thị Bình", "Lê Văn Cường"],
+        ),
+        (["Nguyen Van An", "Tran", "Thi Binh"], ["Nguyen Van An", "Tran Thi Binh"]),
+        (["Nguyễn Văn", "A"], ["Nguyễn Văn A"]),
+        # Không ghép
+        (["Lê Minh", "Trần Bình"], ["Lê Minh", "Trần Bình"]),
+        (["A Vaswani", "N Shazeer"], ["A Vaswani", "N Shazeer"]),
+        (["V A Nguyễn", "T B Trần"], ["V A Nguyễn", "T B Trần"]),
+        (["W Lam", "Mai Ngo"], ["W Lam", "Mai Ngo"]),
+        (["Lam, W.", "Do, H."], ["Lam, W.", "Do, H."]),
+        # Tên Trung Quốc dạng "Tên Họ" bắt đầu bằng chữ trùng họ Việt
+        (["Le Zhang", "Wei Chen"], ["Le Zhang", "Wei Chen"]),
+        (["Ha Kim", "John Smith"], ["Ha Kim", "John Smith"]),
+        # Tên hai chữ có thật, tác giả sau có họ ngoài danh sách hoặc là tên phương Tây
+        (["Nguyễn Trãi", "Tô Hoài"], ["Nguyễn Trãi", "Tô Hoài"]),
+        (["Nguyễn Du", "Xuân Diệu"], ["Nguyễn Du", "Xuân Diệu"]),
+        (["Phạm Tuân", "John Smith"], ["Phạm Tuân", "John Smith"]),
+        (["Trần Hùng", "A Vaswani"], ["Trần Hùng", "A Vaswani"]),
+        # "Van" của tên Hà Lan không phải tên đệm "Văn"
+        (["Do", "Van Dijk"], ["Do", "Van Dijk"]),
+        (["Le", "Van Gool"], ["Le", "Van Gool"]),
+        # Tên hai chữ bị tách khỏi một tên gọi đơn vẫn được ghép
+        (["Trần Minh", "Đức"], ["Trần Minh Đức"]),
+        (["Lê Minh"], ["Lê Minh"]),
+        ([], []),
+    ],
+)
+def test_repair_vietnamese_authors(authors: list[str], expected: list[str]) -> None:
+    assert repair_vietnamese_authors(authors) == expected

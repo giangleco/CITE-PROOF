@@ -170,5 +170,5 @@ def test_source_and_consent_defaults(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.delenv("CITEPROOF_CONSENT_TEXT_UPDATED_AT", raising=False)
     s = Settings(_env_file=None)  # type: ignore[call-arg]
     assert s.max_source_bytes == 31_457_280
-    # Màn hình đồng ý thêm archive.org (FR-15): người đồng ý trước mốc này đồng ý lại.
-    assert s.consent_text_updated_at == datetime(2026, 11, 30, tzinfo=UTC)
+    # Kiểm tra URL của mọi tài liệu không có DOI (FR-15): người đồng ý trước mốc này đồng ý lại.
+    assert s.consent_text_updated_at == datetime(2026, 12, 5, 17, tzinfo=UTC)

@@ -174,8 +174,9 @@ class Settings(BaseSettings):
     login_max_failures_per_ip: int = 20
     login_window_minutes: int = 15
     # Người đồng ý trước mốc này phải đồng ý lại (FR-63); 24/11/2026: thêm nguồn tải bản mở
-    # (QĐ-43); 30/11/2026: kiểm tra URL tài liệu web và tra archive.org (FR-15).
-    consent_text_updated_at: datetime = datetime(2026, 11, 30, tzinfo=UTC)
+    # (QĐ-43); 30/11/2026: kiểm tra URL tài liệu web và tra archive.org (FR-15); 06/12/2026 (0 giờ
+    # giờ Việt Nam): kiểm tra URL của mọi tài liệu không có DOI, không chỉ trang web.
+    consent_text_updated_at: datetime = datetime(2026, 12, 5, 17, tzinfo=UTC)
     llm_provider_name: str | None = None
     llm_provider_policy_url: str | None = None
     # Email (đặt lại mật khẩu, chức năng #5): `none` tắt quên mật khẩu qua email, `file` ghi

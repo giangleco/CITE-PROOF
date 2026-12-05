@@ -6,7 +6,11 @@ Thứ tự cho một mục:
    tìm thấy" sẽ gây hiểu lầm). Có DOI thì luôn tra.
 3. Có DOI → Crossref theo DOI, rồi OpenAlex theo DOI.
 4. Chưa có ứng viên được chấp nhận và bài có tiêu đề → tìm Crossref (bibliographic), OpenAlex,
-   Semantic Scholar theo thứ tự; dừng ở nguồn đầu tiên có ứng viên được chấp nhận. Không có
+   Semantic Scholar theo thứ tự; dừng ở nguồn đầu tiên có ứng viên được chấp nhận và không lệch
+   trường nào. Ứng viên lệch được giữ làm dự phòng (ít trường lệch nhất, rồi điểm cao nhất, hòa
+   thì nguồn trước) và chỉ dùng khi không nguồn nào (kể cả nguồn trong nước) khớp hẳn. Ứng viên
+   không lệch nhưng thiếu đúng trường mà dự phòng lệch (bản ghi không ghi năm) không thay được
+   dự phòng. Không có
    tiêu đề thì không tìm kiếm: truy vấn rỗng không gọi API nào nên không được tính là đã tra.
 5. Nguồn trong nước (chức năng #2: chỉ mục OAI, kho DSpace, OpenSearch, CORE) khi gateway có:
    sau bước 4 nếu tài liệu có chữ riêng của tiếng Việt; luận văn tiếng Việt không có DOI (hoặc
@@ -174,13 +178,21 @@ class CascadeResolver:
                 best = pick_best(ref, outcome.records)
                 if best is not None:
                     return _found(best, tally)
+        # Ứng viên lệch trường không dừng chuỗi tra: nguồn sau có thể có bản ghi khớp hẳn (bản
+        # đăng lại năm khác trên Crossref, bản gốc trên OpenAlex). Giữ ứng viên lệch tốt nhất
+        # làm dự phòng.
+        fallback: BestMatch | None = None
         if has_title and not domestic_thesis:
             for source in self._order:
                 outcome = await self._gateway.search(source, ref)
                 tally.add(outcome)
                 best = pick_best(ref, outcome.records)
                 if best is not None:
-                    return _found(best, tally)
+                    if not best.result.mismatches:
+                        if _settles(best, fallback):
+                            return _found(best, tally)
+                        continue
+                    fallback = _better(fallback, best)
         vietnamese = looks_vietnamese(ref.title, ref.venue, *ref.authors[:SEARCH_AUTHORS])
         if has_title and self._domestic and (domestic_thesis or vietnamese):
             for source in self._domestic:
@@ -188,7 +200,13 @@ class CascadeResolver:
                 tally.add(outcome)
                 best = pick_best(ref, outcome.records)
                 if best is not None and _domestic_match(ref, best.record):
-                    return _found(best, tally)
+                    if not best.result.mismatches:
+                        if _settles(best, fallback):
+                            return _found(best, tally)
+                        continue
+                    fallback = _better(fallback, best)
+        if fallback is not None:
+            return _found(fallback, tally)
         if domestic_thesis:
             # Như trước khi có nguồn trong nước: không có bản ghi đáng tin thì không báo
             # "không tìm thấy" (dễ hiểu nhầm là luận văn bịa) mà giữ `UNSUPPORTED_TYPE`.
@@ -225,6 +243,35 @@ def _domestic_match(ref: ParsedReference, record: WorkRecord) -> bool:
     if author_known and not first_author_matches(ref.authors[0], record.authors[0]):
         return False
     return ref.year is None or record.year is None or abs(ref.year - record.year) <= 1
+
+
+def _settles(clean: BestMatch, fallback: BestMatch | None) -> bool:
+    """Ứng viên không lệch trường nào có thay được ứng viên lệch đã giữ không.
+
+    Trường chỉ bị báo lệch khi cả hai phía có giá trị, nên bản ghi thiếu đúng trường mà dự phòng
+    lệch (không ghi năm, không có tác giả) không chứng minh bài ghi đúng: giữ dự phòng.
+    """
+    if fallback is None:
+        return True
+    record = clean.record
+    present = {
+        "title": True,
+        "authors": bool(record.authors),
+        "year": record.year is not None,
+        "doi": normalize_doi(record.doi) is not None,
+    }
+    return all(present.get(m.field, True) for m in fallback.result.mismatches)
+
+
+def _better(current: BestMatch | None, candidate: BestMatch) -> BestMatch:
+    """Ứng viên dự phòng tốt hơn: ít trường lệch hơn, rồi điểm cao hơn; hòa thì giữ nguồn trước."""
+    if current is None:
+        return candidate
+
+    def rank(item: BestMatch) -> tuple[int, float]:
+        return len(item.result.mismatches), -item.result.score
+
+    return candidate if rank(candidate) < rank(current) else current
 
 
 def _found(best: BestMatch, tally: _SourceTally) -> CascadeResult:

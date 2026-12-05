@@ -390,3 +390,85 @@ def test_multi_token_given_name_is_reguessed() -> None:
     # OpenAlex "Nguyễn Văn An" → family "An", given "Nguyễn Văn": họ thật là "Nguyễn".
     assert first_author_matches("Nguyễn, V. A.", WorkAuthor(family="An", given="Nguyễn Văn"))
     assert first_author_matches("Nguyen V. A.", WorkAuthor(family="An", given="Nguyễn Văn"))
+
+
+def test_vietnamese_same_surname_different_given_name_is_other_author() -> None:
+    assert not first_author_matches("Nguyễn Văn A", WorkAuthor(family="Nguyễn", given="Thị Thưa"))
+    # OpenAlex đoán họ là từ cuối của tên hiển thị.
+    assert first_author_matches("Nguyễn Văn An", WorkAuthor(family="An", given="Nguyễn Văn"))
+    assert first_author_matches("Nguyễn V. A.", WorkAuthor(family="Nguyễn", given="Văn An"))
+    assert not first_author_matches("Nguyen, V. A.", WorkAuthor(family="Nguyen", given="Van Binh"))
+
+
+def test_given_name_rule_skips_middle_name_fragments() -> None:
+    assert first_author_matches("Nguyễn Văn", WorkAuthor(family="Nguyễn", given="Văn An"))
+
+
+def test_given_name_rule_ignores_western_names() -> None:
+    assert first_author_matches("Lam, W.", WorkAuthor(family="Lam", given="Wai"))
+    assert first_author_matches("W. Lam", WorkAuthor(family="Lam", given="Wai"))
+    assert first_author_matches("Le, Q.", WorkAuthor(family="Le", given="Quoc"))
+    # Cụm viết tắt so theo chữ đầu; bản ghi ghi tên theo thứ tự phương Tây vẫn khớp.
+    assert first_author_matches("Lai, M.-W.", WorkAuthor(family="Lai", given="Ming-Wei"))
+    assert first_author_matches("Ho, T. K.", WorkAuthor(family="Ho", given="Tin Kam"))
+    assert not first_author_matches("Lam, J.", WorkAuthor(family="Lam", given="Wai"))
+
+
+def test_weak_title_vietnamese_namesake_not_accepted() -> None:
+    ref = ParsedReference(
+        title="Ứng dụng học máy trong phân loại văn bản tiếng Việt",
+        authors=["Nguyễn Văn A"],
+        year=2015,
+    )
+    record = WorkRecord(
+        source="dspace:repository.vnu.edu.vn",
+        source_id="VNU_1/1",
+        title="Phân loại câu tiếng Việt và ứng dụng trong vấn đề hỏi đáp tự động",
+        authors=[WorkAuthor(family="Nguyễn", given="Thị Thưa")],
+        year=2015,
+    )
+    assert not match_candidate(ref, record).accepted
+
+
+@pytest.mark.parametrize(
+    ("ref_author", "family", "given"),
+    [
+        # Viết tắt liền, tên đệm viết tắt, tên gạch nối, thiếu tên đệm (review cuối nhánh)
+        ("Tran, T.B.", "Tran", "Thi Binh"),
+        ("Nguyen, V.A.", "Nguyen", "Van An"),
+        ("Nguyen, T.T.H.", "Nguyen", "Thi Thu Ha"),
+        ("Nguyen VA", "Nguyen", "Van An"),
+        ("Nguyen, A. V.", "Nguyen", "An Van"),
+        ("Nguyen, H. T.", "Nguyen", "Hoa Thi"),
+        ("Nguyễn Văn An", "Nguyen", "V.A."),
+        ("Nguyễn Văn An", "Nguyen", "Van-An"),
+        ("Lê Đức Trọng", "Le", "Duc-Trong"),
+        ("Nguyen, V.", "Nguyen", "Van Binh"),
+        # Tên phương Tây/Trung Quốc có họ trùng họ Việt và có tên đệm viết tắt
+        ("Lam, M. S.", "Lam", "Monica"),
+        ("Le, Q. V.", "Le", "Quoc"),
+        ("Do, C. B.", "Do", "Chuong"),
+        ("Ha, D. R.", "Ha", "David"),
+        ("Lam, W. K.", "Lam", "Wai-Kin"),
+    ],
+)
+def test_given_name_rule_accepts_common_initial_forms(
+    ref_author: str, family: str, given: str
+) -> None:
+    assert first_author_matches(ref_author, WorkAuthor(family=family, given=given))
+
+
+@pytest.mark.parametrize(
+    ("ref_author", "family", "given"),
+    [
+        ("Nguyễn Văn A", "Nguyễn", "Thị Thưa"),
+        ("Nguyễn Văn A", "Nguyễn", "Văn Thưa"),
+        ("Nguyen, V. A.", "Nguyen", "Van Binh"),
+        ("Tran, T.B.", "Tran", "Thi Hoa"),
+        ("Lam, J.", "Lam", "Wai"),
+    ],
+)
+def test_given_name_rule_still_rejects_other_people(
+    ref_author: str, family: str, given: str
+) -> None:
+    assert not first_author_matches(ref_author, WorkAuthor(family=family, given=given))

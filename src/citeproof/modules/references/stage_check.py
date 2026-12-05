@@ -6,8 +6,10 @@
 
 1. Chuỗi tra cứu (`CascadeResolver`) qua gateway của lần chạy (ngắt mạch theo lần chạy),
    rồi bước leo thang tùy chọn (A1, `AgentResolver`) trên cùng gateway.
-2. Tài liệu `WEB` có URL: kiểm tra URL qua `SafeHttpClient`; tra archive.org khi
-   `web_archive_lookup` bật và URL qua được kiểm tra SSRF.
+2. Tài liệu có URL mà không có DOI hợp lệ (mọi loại: GROBID hay nhận nhầm trang web thành
+   loại khác): kiểm tra URL qua `SafeHttpClient`; tra archive.org khi `web_archive_lookup` bật
+   và URL qua được kiểm tra SSRF. Có DOI (kể cả URL là liên kết doi.org) thì liên kết DOI là
+   nguồn chuẩn, không kiểm tra URL.
 3. Ghi `works` (nếu khớp) và `reference_checks` trong một giao dịch rào lease ngắn. Mọi lời
    gọi mạng xong trước giao dịch đó.
 
@@ -48,6 +50,7 @@ from citeproof.modules.references.cascade import (
     ReferenceEscalation,
 )
 from citeproof.modules.references.domain import domain_flag, with_domain_warning
+from citeproof.modules.references.normalize import normalize_doi
 from citeproof.modules.references.web_check import check_web_reference
 from citeproof.modules.references.works import upsert_work
 from citeproof.pipeline.config import RunInfo, load_run_info
@@ -162,7 +165,7 @@ class CheckReferencesStage:
             result = _lookup_failed()
         outcome = await self._escalate(ctx, gateway, entry, result, info)
         url = entry.parsed.url
-        if entry.ref_type is RefType.WEB and url:
+        if url and normalize_doi(entry.parsed.doi) is None and normalize_doi(url) is None:
             alive, archived = await check_web_reference(
                 self._deps.safe_http, url, archive=self._deps.settings.web_archive_lookup
             )

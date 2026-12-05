@@ -341,7 +341,8 @@ async def test_mismatch_shape_rendered_by_report(
     [item] = items
     assert item.status is ReferenceStatus.METADATA_MISMATCH
     assert item.mismatches == [MismatchView(field="year", in_document="2017", found="2016")]
-    assert item.sources_searched == ["crossref"]
+    # Ứng viên lệch không dừng chuỗi tra: các nguồn sau cũng được tra (và không khớp hẳn).
+    assert item.sources_searched == ["crossref", "openalex", "semantic_scholar"]
     assert item.doi == HE_DOI
 
 
@@ -955,3 +956,49 @@ async def test_in_scope_document_has_no_domain_warning(
     flag, warnings = await _domain(session_factory, document_id)
     assert flag == DomainFlag.IN_SCOPE.value
     assert warnings == [{"code": "SCANNED_PAGES", "pages": [2]}]
+
+
+@pytest.mark.db
+async def test_unknown_type_reference_with_url_gets_url_check(
+    session_factory: SessionFactory, clean_db: None, settings: Settings
+) -> None:
+    # GROBID không nhận ra trang web (W3C, WCAG 2.1): loại UNKNOWN vẫn phải kiểm tra liên kết.
+    snapshot = "http://web.archive.org/web/20240101000000/https://example.org/wcag21"
+    api = FakeApis(
+        archive={"archived_snapshots": {"closest": {"available": True, "url": snapshot}}}
+    )
+    deps = api.deps(settings, session_factory)
+    ref = _ref(
+        "Content Accessibility Guidelines", RefType.UNKNOWN, url="https://example.org/wcag21"
+    )
+    _, [check] = await _check(session_factory, deps, [ref])
+    assert check.url_alive is False
+    assert check.archive_url == snapshot
+    assert [r.headers["host"] for r in api.web_requests] == ["example.org", "archive.org"]
+
+
+@pytest.mark.db
+async def test_reference_with_doi_skips_url_check(
+    session_factory: SessionFactory, clean_db: None, settings: Settings
+) -> None:
+    api = FakeApis(pages={"example.org": 200})
+    deps = api.deps(settings, session_factory)
+    ref = _ref(doi="10.1109/CVPR.2016.90", url="https://example.org/paper.pdf")
+    _, [check] = await _check(session_factory, deps, [ref])
+    assert check.url_alive is None
+    assert check.archive_url is None
+    assert api.web_requests == []
+
+
+@pytest.mark.db
+async def test_doi_link_url_without_parsed_doi_skips_url_check(
+    session_factory: SessionFactory, clean_db: None, settings: Settings
+) -> None:
+    # Đường LLM không tách DOI từ URL: liên kết doi.org vẫn là DOI, không kiểm tra như trang web.
+    api = FakeApis(pages={"doi.org": 200})
+    deps = api.deps(settings, session_factory)
+    ref = _ref(HE_TITLE, RefType.UNKNOWN, url="https://doi.org/10.1109/CVPR.2016.90")
+    _, [check] = await _check(session_factory, deps, [ref])
+    assert check.url_alive is None
+    assert check.archive_url is None
+    assert api.web_requests == []

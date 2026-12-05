@@ -41,7 +41,11 @@ from citeproof.db.models import Document, ReferenceEntry, VerificationRun
 from citeproof.llm.client import LLMClient
 from citeproof.modules.references.classify import classify_ref_type
 from citeproof.modules.references.llm_parse import parse_with_llm_partial
-from citeproof.modules.references.normalize import nfc_reference, normalize_doi
+from citeproof.modules.references.normalize import (
+    nfc_reference,
+    normalize_doi,
+    repair_vietnamese_authors,
+)
 from citeproof.modules.references.rules import clean_title, parse_reference_rules
 from citeproof.modules.references.sections import document_references
 from citeproof.parsing.model import ParsedDocument, RawReference
@@ -85,7 +89,7 @@ def merge_fields(
     doi = base.doi if normalize_doi(base.doi) is not None else rule.doi
     merged = ParsedReference(
         title=title,
-        authors=rule.authors or base.authors,
+        authors=rule.authors or repair_vietnamese_authors(base.authors),
         year=base.year if base.year is not None else rule.year,
         venue=base.venue,
         doi=doi,

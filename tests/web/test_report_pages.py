@@ -8,11 +8,19 @@ from citeproof.db.models import ClaimVerification, ReferenceEntry
 from citeproof.web.labels import (
     CLAIM_STATUS,
     FORBIDDEN_WORDS,
+    LINK_ARCHIVE,
+    LINK_DEAD,
+    LINK_UNKNOWN,
     REASONS,
     UNCITED_REFERENCE,
     UNRESOLVED_REF,
 )
-from tests.services.helpers import UNRESOLVED_SENTENCE, add_claim_verification
+from tests.services.helpers import (
+    SAMPLE_SNAPSHOT,
+    UNRESOLVED_SENTENCE,
+    add_claim_verification,
+    set_link_check,
+)
 from tests.web.report_helpers import sample_run
 
 SessionFactory = async_sessionmaker[AsyncSession]
@@ -213,3 +221,25 @@ async def test_missing_tab_lists_not_found_with_reason(
     assert REASONS[UnverifiableReason.REFERENCE_NOT_FOUND] in html
     assert REASONS[UnverifiableReason.NO_ACCESSIBLE_TEXT] in html
     _no_forbidden(html)
+
+
+@pytest.mark.db
+async def test_cited_link_status_on_references_and_print_pages(
+    client: httpx.AsyncClient, session_factory: SessionFactory
+) -> None:
+    run_id = await sample_run(client, session_factory)
+    async with session_factory() as s:
+        await set_link_check(s, run_id)
+    archive_link = (
+        f'<a href="{SAMPLE_SNAPSHOT}" rel="noopener noreferrer" target="_blank">{LINK_ARCHIVE}</a>'
+    )
+    for path in ("references", "report.html"):
+        html = (await client.get(f"/runs/{run_id}/{path}")).text
+        assert LINK_DEAD in html and LINK_UNKNOWN not in html
+        assert archive_link in html
+        _no_forbidden(html)
+    async with session_factory() as s:
+        await set_link_check(s, run_id, alive=None)
+    for path in ("references", "report.html"):
+        html = (await client.get(f"/runs/{run_id}/{path}")).text
+        assert LINK_UNKNOWN in html and LINK_DEAD not in html

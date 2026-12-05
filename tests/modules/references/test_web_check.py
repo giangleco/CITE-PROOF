@@ -56,7 +56,11 @@ class Recorder:
         (429, None),
         (404, False),
         (410, False),
-        (500, False),
+        # Không chứng minh URL hỏng: lỗi máy chủ tạm thời, chặn client không có User-Agent
+        (401, None),
+        (406, None),
+        (500, None),
+        (503, None),
     ],
 )
 async def test_check_url_status(status: int, expected: bool | None) -> None:
